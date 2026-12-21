@@ -3,6 +3,7 @@ import { FamilyMember } from '../types/member';
 import { Relationship } from '../types/relationship';
 import { Memory } from '../types/memory';
 import { INITIAL_MEMBERS, INITIAL_RELATIONSHIPS, INITIAL_MEMORIES } from './seedData';
+import { validateKinoraBackup } from '../utils/backupValidation';
 
 class KinoraDatabase extends Dexie {
   members!: EntityTable<FamilyMember, 'id'>;
@@ -102,27 +103,31 @@ export async function exportDatabaseToJson(): Promise<string> {
  */
 export async function importDatabaseFromJson(jsonString: string): Promise<{ success: boolean; error?: string }> {
   try {
-    const payload = JSON.parse(jsonString);
-    if (!payload.data || !Array.isArray(payload.data.members)) {
-      return { success: false, error: 'Invalid Kinora backup file format.' };
+    const payload: unknown = JSON.parse(jsonString);
+    const validation = validateKinoraBackup(payload);
+    if (!validation.valid) {
+      return { success: false, error: validation.error };
     }
+
+    const { members, relationships, memories } = validation.data;
 
     await db.transaction('rw', db.members, db.relationships, db.memories, async () => {
       await db.members.clear();
       await db.relationships.clear();
       await db.memories.clear();
 
-      await db.members.bulkAdd(payload.data.members);
-      if (Array.isArray(payload.data.relationships)) {
-        await db.relationships.bulkAdd(payload.data.relationships);
+      await db.members.bulkAdd(members);
+      if (relationships.length > 0) {
+        await db.relationships.bulkAdd(relationships);
       }
-      if (Array.isArray(payload.data.memories)) {
-        await db.memories.bulkAdd(payload.data.memories);
+      if (memories.length > 0) {
+        await db.memories.bulkAdd(memories);
       }
     });
 
     return { success: true };
-  } catch (err: any) {
-    return { success: false, error: err.message || 'Failed to parse JSON backup.' };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to parse JSON backup.';
+    return { success: false, error: message };
   }
 }
