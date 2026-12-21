@@ -48,6 +48,7 @@ function KinoraApp() {
   const [isMemoriesFeedOpen, setIsMemoriesFeedOpen] = useState(false);
   const [activeLightboxMemory, setActiveLightboxMemory] = useState<Memory | null>(null);
   const [isMoving, setIsMoving] = useState(false);
+  const [layoutVersion, setLayoutVersion] = useState(0);
 
   // 3. Initialize DB on startup
   useEffect(() => {
@@ -79,6 +80,12 @@ function KinoraApp() {
     },
     [nodes, setCenter]
   );
+
+  // Re-apply computed Dagre positions and fit tree in view
+  const handleAutoLayout = useCallback(() => {
+    setLayoutVersion((v) => v + 1);
+    setTimeout(() => fitView({ duration: 600 }), 50);
+  }, [fitView]);
 
   // Quick Add Relative handler
   const handleOpenQuickAdd = useCallback((member: FamilyMember) => {
@@ -301,7 +308,7 @@ function KinoraApp() {
         memoryCount={memories.length}
         isMoving={isMoving}
         onFitView={() => fitView({ duration: 400 })}
-        onAutoLayout={() => fitView({ duration: 600 })}
+        onAutoLayout={handleAutoLayout}
         onAddMember={() => {
           setEditingMember(null);
           setIsMemberFormOpen(true);
@@ -317,6 +324,7 @@ function KinoraApp() {
       <FamilyCanvas
         initialNodes={nodes}
         initialEdges={edges}
+        layoutVersion={layoutVersion}
         members={members}
         relationships={relationships}
         memories={memories}

@@ -22,6 +22,7 @@ const nodeTypes = {
 interface FamilyCanvasProps {
   initialNodes: Node[];
   initialEdges: Edge[];
+  layoutVersion: number;
   members: FamilyMember[];
   relationships: Relationship[];
   memories: Memory[];
@@ -34,6 +35,7 @@ interface FamilyCanvasProps {
 export const FamilyCanvas: React.FC<FamilyCanvasProps> = ({
   initialNodes,
   initialEdges,
+  layoutVersion,
   members,
   relationships,
   memories,
@@ -45,8 +47,10 @@ export const FamilyCanvas: React.FC<FamilyCanvasProps> = ({
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
   const moveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastLayoutVersionRef = useRef(layoutVersion);
+  const lastInitialNodesRef = useRef(initialNodes);
 
-  // Sync nodes when initialNodes changes
+  // Sync nodes when initialNodes or layoutVersion changes, preserving dragged positions for data-only updates
   React.useEffect(() => {
     const memoryCountMap: Record<string, number> = {};
     memories.forEach((mem) => {
@@ -55,23 +59,43 @@ export const FamilyCanvas: React.FC<FamilyCanvasProps> = ({
       });
     });
 
-    const enrichedNodes = initialNodes.map((node) => {
-      const member = node.data.member as FamilyMember;
-      return {
-        ...node,
-        data: {
-          ...node.data,
-          memoryCount: memoryCountMap[member.id] || 0,
-          isSelected: member.id === selectedMemberId,
-          onSelect: onSelectMember,
-          onQuickAdd: onQuickAdd,
-        },
-      };
-    });
+    const shouldResetLayout =
+      lastLayoutVersionRef.current !== layoutVersion ||
+      lastInitialNodesRef.current !== initialNodes;
+    lastLayoutVersionRef.current = layoutVersion;
+    lastInitialNodesRef.current = initialNodes;
 
-    setNodes(enrichedNodes);
+    setNodes((prevNodes) => {
+      const prevPosMap = new Map(prevNodes.map((n) => [n.id, n.position]));
+      return initialNodes.map((node) => {
+        const member = node.data.member as FamilyMember;
+        return {
+          ...node,
+          position: shouldResetLayout
+            ? node.position
+            : prevPosMap.get(node.id) ?? node.position,
+          data: {
+            ...node.data,
+            memoryCount: memoryCountMap[member.id] || 0,
+            isSelected: member.id === selectedMemberId,
+            onSelect: onSelectMember,
+            onQuickAdd: onQuickAdd,
+          },
+        };
+      });
+    });
     setEdges(initialEdges);
-  }, [initialNodes, initialEdges, memories, selectedMemberId, onSelectMember, onQuickAdd, setNodes, setEdges]);
+  }, [
+    initialNodes,
+    initialEdges,
+    layoutVersion,
+    memories,
+    selectedMemberId,
+    onSelectMember,
+    onQuickAdd,
+    setNodes,
+    setEdges,
+  ]);
 
   // MiniMap node color logic
   const nodeColor = useCallback((node: Node) => {
