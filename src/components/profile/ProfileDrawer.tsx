@@ -84,6 +84,25 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
     relation: Relationship;
   }[];
 
+  // Siblings: direct 'sibling' relationships + members sharing a recorded parent
+  const parentIds = new Set(parentRelationships.map((r) => r.sourceId));
+  const siblingIds = new Set<string>();
+  relationships.forEach((r) => {
+    if (r.type === 'sibling') {
+      if (r.sourceId === member.id) siblingIds.add(r.targetId);
+      else if (r.targetId === member.id) siblingIds.add(r.sourceId);
+    } else if (
+      r.type === 'parent-child' &&
+      parentIds.has(r.sourceId) &&
+      r.targetId !== member.id
+    ) {
+      siblingIds.add(r.targetId);
+    }
+  });
+  const siblings = Array.from(siblingIds)
+    .map((id) => allMembers.find((m) => m.id === id))
+    .filter(Boolean) as FamilyMember[];
+
   // Calculate age
   const calculateAge = () => {
     if (!member.birthDate) return null;
@@ -324,6 +343,26 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
                         className="px-2.5 py-1 rounded-xl bg-white border border-[oklch(88%_0.02_80)] text-xs font-medium text-[oklch(25%_0.03_55)] hover:border-[oklch(74%_0.17_68)] hover:text-[oklch(74%_0.17_68)] transition-all shadow-xs"
                       >
                         {c.firstName} {c.lastName}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Siblings */}
+              {siblings.length > 0 && (
+                <div>
+                  <span className="text-[11px] font-semibold text-[oklch(60%_0.02_55)]">
+                    Siblings:
+                  </span>
+                  <div className="flex flex-wrap gap-1.5 mt-1">
+                    {siblings.map((sib) => (
+                      <button
+                        key={sib.id}
+                        onClick={() => onSelectMember(sib)}
+                        className="px-2.5 py-1 rounded-xl bg-white border border-[oklch(88%_0.02_80)] text-xs font-medium text-[oklch(25%_0.03_55)] hover:border-[oklch(65%_0.14_150)] hover:text-[oklch(50%_0.14_150)] transition-all shadow-xs"
+                      >
+                        {sib.firstName} {sib.lastName}
                       </button>
                     ))}
                   </div>

@@ -169,11 +169,17 @@ function KinoraApp() {
         createdAt: now,
       });
     } else if (category === 'sibling') {
-      // Find target's parents and link the relative to them
+      // Find target's parents and link the relative to them when appropriate
       const targetParents = relationships.filter(
         (r) => r.type === 'parent-child' && r.targetId === targetMemberId
       );
-      if (targetParents.length > 0) {
+      const relativeHasParents = existingMemberId
+        ? relationships.some(
+            (r) => r.type === 'parent-child' && r.targetId === existingMemberId
+          )
+        : false;
+
+      if (targetParents.length > 0 && !relativeHasParents) {
         for (const p of targetParents) {
           await db.relationships.add({
             id: `rel-${Date.now()}-${p.sourceId}`,
@@ -184,11 +190,10 @@ function KinoraApp() {
           });
         }
       } else {
-        // If target has no parents recorded, create an informal parent-child structure or note
-        // or link them as a child of a common root
+        // Store a direct sibling relationship when parents are unknown or differ
         await db.relationships.add({
           id: `rel-${now}`,
-          type: 'parent-child',
+          type: 'sibling',
           sourceId: targetMemberId,
           targetId: relativeId,
           createdAt: now,
