@@ -24,17 +24,21 @@ import { AddMemoryModal } from './components/memories/AddMemoryModal';
 import { MemoryLightbox } from './components/memories/MemoryLightbox';
 import { MemoriesFeedModal } from './components/memories/MemoriesFeedModal';
 
+const EMPTY_MEMBERS: FamilyMember[] = [];
+const EMPTY_RELATIONSHIPS: Relationship[] = [];
+const EMPTY_MEMORIES: Memory[] = [];
+
 function KinoraApp() {
   // 1. Reactive queries to IndexedDB
-  const members = useLiveQuery(() => db.members.toArray(), []) || [];
-  const relationships = useLiveQuery(() => db.relationships.toArray(), []) || [];
-  const memories = useLiveQuery(() => db.memories.toArray(), []) || [];
+  const members = useLiveQuery(() => db.members.toArray(), [], EMPTY_MEMBERS);
+  const relationships = useLiveQuery(() => db.relationships.toArray(), [], EMPTY_RELATIONSHIPS);
+  const memories = useLiveQuery(() => db.memories.toArray(), [], EMPTY_MEMORIES);
 
   // React Flow controller hooks
   const { zoomIn, zoomOut, fitView, setCenter } = useReactFlow();
 
   // 2. Local UI State
-  const [selectedMember, setSelectedMember] = useState<FamilyMember | null>(null);
+  const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [isMemberFormOpen, setIsMemberFormOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<FamilyMember | null>(null);
   const [isAddRelativeOpen, setIsAddRelativeOpen] = useState(false);
@@ -55,18 +59,16 @@ function KinoraApp() {
     return getTreeLayout(members, relationships);
   }, [members, relationships]);
 
-  // Keep selectedMember up to date with DB changes
-  useEffect(() => {
-    if (selectedMember) {
-      const updated = members.find((m) => m.id === selectedMember.id);
-      setSelectedMember(updated || null);
-    }
-  }, [members, selectedMember]);
+  // Derive selectedMember directly from live DB query
+  const selectedMember = useMemo(
+    () => (selectedMemberId ? members.find((m) => m.id === selectedMemberId) ?? null : null),
+    [members, selectedMemberId]
+  );
 
   // Auto-center on selected member
   const handleSelectMember = useCallback(
     (member: FamilyMember) => {
-      setSelectedMember(member);
+      setSelectedMemberId(member.id);
       const targetNode = nodes.find((n) => n.id === member.id);
       if (targetNode) {
         setCenter(targetNode.position.x + 48, targetNode.position.y + 48, {
@@ -221,8 +223,8 @@ function KinoraApp() {
   // Delete Member
   const handleDeleteMember = async (memberId: string) => {
     await deleteMemberCascade(memberId);
-    if (selectedMember?.id === memberId) {
-      setSelectedMember(null);
+    if (selectedMemberId === memberId) {
+      setSelectedMemberId(null);
     }
     setTimeout(() => fitView({ duration: 500 }), 100);
   };
@@ -276,7 +278,7 @@ function KinoraApp() {
   // Reset to default
   const handleReset = async () => {
     await resetDatabaseToDefault();
-    setSelectedMember(null);
+    setSelectedMemberId(null);
     setTimeout(() => fitView({ duration: 600 }), 200);
   };
 
@@ -318,7 +320,7 @@ function KinoraApp() {
         members={members}
         relationships={relationships}
         memories={memories}
-        selectedMemberId={selectedMember?.id || null}
+        selectedMemberId={selectedMemberId}
         onSelectMember={handleSelectMember}
         onQuickAdd={handleOpenQuickAdd}
         onInteractionChange={setIsMoving}
@@ -330,7 +332,7 @@ function KinoraApp() {
         allMembers={members}
         relationships={relationships}
         memories={memories}
-        onClose={() => setSelectedMember(null)}
+        onClose={() => setSelectedMemberId(null)}
         onEdit={(m) => {
           setEditingMember(m);
           setIsMemberFormOpen(true);
