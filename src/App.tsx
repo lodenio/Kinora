@@ -14,6 +14,7 @@ import { Relationship } from './types/relationship';
 import { Memory } from './types/memory';
 import { getTreeLayout } from './utils/layoutTree';
 import { validateRelativeLink } from './utils/relationshipValidation';
+import { generateId } from './utils/id';
 import { FamilyCanvas } from './components/canvas/FamilyCanvas';
 import { CanvasToolbar } from './components/canvas/CanvasToolbar';
 import { ProfileDrawer } from './components/profile/ProfileDrawer';
@@ -91,7 +92,7 @@ function KinoraApp() {
         updatedAt: Date.now(),
       });
     } else {
-      const newId = `m-${Date.now()}`;
+      const newId = generateId('m');
       await db.members.add({
         id: newId,
         firstName: memberData.firstName || '',
@@ -137,7 +138,7 @@ function KinoraApp() {
 
     // 1. Create new member if not linking an existing one
     if (!relativeId && newMemberData) {
-      relativeId = `m-${Date.now()}`;
+      relativeId = generateId('m');
       await db.members.add({
         id: relativeId,
         firstName: newMemberData.firstName || '',
@@ -157,7 +158,7 @@ function KinoraApp() {
     if (category === 'parent') {
       // relative is parent of target
       await db.relationships.add({
-        id: `rel-${now}`,
+        id: generateId('rel'),
         type: 'parent-child',
         sourceId: relativeId,
         targetId: targetMemberId,
@@ -166,7 +167,7 @@ function KinoraApp() {
     } else if (category === 'child') {
       // target is parent of relative
       await db.relationships.add({
-        id: `rel-${now}`,
+        id: generateId('rel'),
         type: 'parent-child',
         sourceId: targetMemberId,
         targetId: relativeId,
@@ -175,7 +176,7 @@ function KinoraApp() {
     } else if (category === 'spouse') {
       // target and relative are spouses
       await db.relationships.add({
-        id: `rel-${now}`,
+        id: generateId('rel'),
         type: 'spouse',
         sourceId: targetMemberId,
         targetId: relativeId,
@@ -195,7 +196,7 @@ function KinoraApp() {
       if (targetParents.length > 0 && !relativeHasParents) {
         for (const p of targetParents) {
           await db.relationships.add({
-            id: `rel-${Date.now()}-${p.sourceId}`,
+            id: generateId('rel'),
             type: 'parent-child',
             sourceId: p.sourceId,
             targetId: relativeId,
@@ -205,7 +206,7 @@ function KinoraApp() {
       } else {
         // Store a direct sibling relationship when parents are unknown or differ
         await db.relationships.add({
-          id: `rel-${now}`,
+          id: generateId('rel'),
           type: 'sibling',
           sourceId: targetMemberId,
           targetId: relativeId,
@@ -230,7 +231,7 @@ function KinoraApp() {
   const handleSaveMemory = async (
     memoryData: Omit<Memory, 'id' | 'createdAt' | 'updatedAt'>
   ) => {
-    const newId = `mem-${Date.now()}`;
+    const newId = generateId('mem');
     await db.memories.add({
       id: newId,
       ...memoryData,
