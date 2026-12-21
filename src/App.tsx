@@ -13,6 +13,7 @@ import { FamilyMember } from './types/member';
 import { Relationship } from './types/relationship';
 import { Memory } from './types/memory';
 import { getTreeLayout } from './utils/layoutTree';
+import { validateRelativeLink } from './utils/relationshipValidation';
 import { FamilyCanvas } from './components/canvas/FamilyCanvas';
 import { CanvasToolbar } from './components/canvas/CanvasToolbar';
 import { ProfileDrawer } from './components/profile/ProfileDrawer';
@@ -119,7 +120,19 @@ function KinoraApp() {
     category: RelativeCategory,
     newMemberData?: Partial<FamilyMember>,
     existingMemberId?: string
-  ) => {
+  ): Promise<string | void> => {
+    if (existingMemberId) {
+      const validation = validateRelativeLink(
+        targetMemberId,
+        existingMemberId,
+        category,
+        relationships
+      );
+      if (!validation.valid) {
+        return validation.reason || 'Invalid relationship link.';
+      }
+    }
+
     let relativeId = existingMemberId;
 
     // 1. Create new member if not linking an existing one
@@ -351,6 +364,7 @@ function KinoraApp() {
         }}
         targetMember={relativeTargetMember}
         existingMembers={members}
+        relationships={relationships}
         onAddRelative={handleAddRelative}
       />
 

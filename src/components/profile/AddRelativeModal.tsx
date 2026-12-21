@@ -2,20 +2,26 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 import type { FamilyMember, Gender } from '../../types/member';
+import type { Relationship } from '../../types/relationship';
+import {
+  validateRelativeLink,
+  type RelativeCategory,
+} from '../../utils/relationshipValidation';
 
-export type RelativeCategory = 'parent' | 'spouse' | 'child' | 'sibling';
+export type { RelativeCategory };
 
 interface AddRelativeModalProps {
   isOpen: boolean;
   onClose: () => void;
   targetMember: FamilyMember | null;
   existingMembers: FamilyMember[];
+  relationships: Relationship[];
   onAddRelative: (
     targetMemberId: string,
     category: RelativeCategory,
     newMemberData?: Partial<FamilyMember>,
     existingMemberId?: string
-  ) => Promise<void>;
+  ) => Promise<string | void>;
 }
 
 export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
@@ -23,6 +29,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
   onClose,
   targetMember,
   existingMembers,
+  relationships,
   onAddRelative,
 }) => {
   const [category, setCategory] = useState<RelativeCategory>('child');
@@ -33,6 +40,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
   const [lastName, setLastName] = useState('');
   const [gender, setGender] = useState<Gender>('female');
   const [birthDate, setBirthDate] = useState('');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   React.useEffect(() => {
@@ -43,29 +51,54 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
       setCategory('child');
       setGender('female');
       setMode('new');
+      setExistingSelectedId('');
+      setErrorMessage(null);
     }
   }, [targetMember, isOpen]);
 
   if (!isOpen || !targetMember) return null;
 
-  const candidateMembers = existingMembers.filter((m) => m.id !== targetMember.id);
+  const candidateMembers = existingMembers
+    .filter((m) => m.id !== targetMember.id)
+    .map((m) => ({
+      member: m,
+      validation: validateRelativeLink(targetMember.id, m.id, category, relationships),
+    }));
+
+  const selectedValidation =
+    mode === 'existing' && existingSelectedId
+      ? validateRelativeLink(targetMember.id, existingSelectedId, category, relationships)
+      : { valid: true };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMessage(null);
+
+    if (mode === 'existing') {
+      if (!existingSelectedId) return;
+      if (!selectedValidation.valid) {
+        setErrorMessage(selectedValidation.reason || 'Cannot link this relative.');
+        return;
+      }
+    } else if (!firstName.trim() || !lastName.trim()) {
+      return;
+    }
+
     setIsSubmitting(true);
     try {
-      if (mode === 'existing') {
-        if (!existingSelectedId) return;
-        await onAddRelative(targetMember.id, category, undefined, existingSelectedId);
-      } else {
-        if (!firstName.trim() || !lastName.trim()) return;
-        await onAddRelative(targetMember.id, category, {
-          firstName: firstName.trim(),
-          lastName: lastName.trim(),
-          gender,
-          birthDate: birthDate.trim() || undefined,
-          isLiving: true,
-        });
+      const resultError =
+        mode === 'existing'
+          ? await onAddRelative(targetMember.id, category, undefined, existingSelectedId)
+          : await onAddRelative(targetMember.id, category, {
+              firstName: firstName.trim(),
+              lastName: lastName.trim(),
+              gender,
+              birthDate: birthDate.trim() || undefined,
+              isLiving: true,
+            });
+      if (resultError) {
+        setErrorMessage(resultError);
+        return;
       }
       onClose();
     } finally {
@@ -133,6 +166,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                     type="button"
                     onClick={() => {
                       setCategory(item.id);
+                      setErrorMessage(null);
                       if (item.id === 'parent') setGender('female');
                     }}
                     className={`p-2.5 rounded-2xl border text-center transition-all active:scale-95 ${
@@ -152,7 +186,10 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
             <div className="flex rounded-xl bg-[oklch(94%_0.015_80)] p-1 text-xs font-semibold">
               <button
                 type="button"
-                onClick={() => setMode('new')}
+                onClick={() => {
+                  setMode('new');
+                  setErrorMessage(null);
+                }}
                 className={`flex-1 py-1.5 sm:py-2 rounded-lg transition-all active:scale-95 ${
                   mode === 'new'
                     ? 'bg-white shadow-xs text-[oklch(22%_0.03_55)]'
@@ -163,7 +200,10 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setMode('existing')}
+                onClick={() => {
+                  setMode('existing');
+                  setErrorMessage(null);
+                }}
                 className={`flex-1 py-1.5 sm:py-2 rounded-lg transition-all active:scale-95 ${
                   mode === 'existing'
                     ? 'bg-white shadow-xs text-[oklch(22%_0.03_55)]'
@@ -242,16 +282,32 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                 <select
                   required
                   value={existingSelectedId}
-                  onChange={(e) => setExistingSelectedId(e.target.value)}
+                  onChange={(e) => {
+                    setExistingSelectedId(e.target.value);
+                    setErrorMessage(null);
+                  }}
                   className="w-full px-3 py-2.5 rounded-xl bg-white border border-[oklch(88%_0.015_80)] focus:ring-2 focus:ring-[oklch(74%_0.17_68)] focus:outline-none text-[oklch(22%_0.03_55)] text-base sm:text-sm"
                 >
                   <option value="">-- Select Member --</option>
-                  {candidateMembers.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.firstName} {m.lastName} {m.birthDate ? `(b. ${m.birthDate.slice(0, 4)})` : ''}
+                  {candidateMembers.map(({ member: m, validation }) => (
+                    <option key={m.id} value={m.id} disabled={!validation.valid}>
+                      {m.firstName} {m.lastName}
+                      {m.birthDate ? ` (b. ${m.birthDate.slice(0, 4)})` : ''}
+                      {!validation.valid && validation.reason ? ` — ${validation.reason}` : ''}
                     </option>
                   ))}
                 </select>
+                {!selectedValidation.valid && selectedValidation.reason && (
+                  <p className="text-xs text-[oklch(55%_0.18_28)] font-medium">
+                    {selectedValidation.reason}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {errorMessage && (
+              <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs text-[oklch(50%_0.18_28)] font-medium">
+                {errorMessage}
               </div>
             )}
 
@@ -266,7 +322,10 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting || (mode === 'existing' && !existingSelectedId)}
+                disabled={
+                  isSubmitting ||
+                  (mode === 'existing' && (!existingSelectedId || !selectedValidation.valid))
+                }
                 className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[oklch(74%_0.17_68)] to-[oklch(68%_0.18_28)] text-white text-xs sm:text-sm font-semibold shadow-[0_4px_16px_-2px_oklch(74%_0.17_68/0.35)] hover:brightness-105 active:scale-95 transition-all disabled:opacity-50"
               >
                 Connect Relative
