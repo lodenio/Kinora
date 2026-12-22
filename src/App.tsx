@@ -20,6 +20,7 @@ import { CanvasToolbar } from './components/canvas/CanvasToolbar';
 import { ProfileDrawer } from './components/profile/ProfileDrawer';
 import { MemberFormModal } from './components/profile/MemberFormModal';
 import { AddRelativeModal, RelativeCategory } from './components/profile/AddRelativeModal';
+import { EditRelationshipModal } from './components/profile/EditRelationshipModal';
 import { AddMemoryModal } from './components/memories/AddMemoryModal';
 import { MemoryLightbox } from './components/memories/MemoryLightbox';
 import { MemoriesFeedModal } from './components/memories/MemoriesFeedModal';
@@ -43,6 +44,10 @@ function KinoraApp() {
   const [editingMember, setEditingMember] = useState<FamilyMember | null>(null);
   const [isAddRelativeOpen, setIsAddRelativeOpen] = useState(false);
   const [relativeTargetMember, setRelativeTargetMember] = useState<FamilyMember | null>(null);
+  const [editingRelationship, setEditingRelationship] = useState<{
+    relation: Relationship;
+    relatedMember: FamilyMember;
+  } | null>(null);
   const [isAddMemoryOpen, setIsAddMemoryOpen] = useState(false);
   const [memoryInitialMemberId, setMemoryInitialMemberId] = useState<string | undefined>();
   const [isMemoriesFeedOpen, setIsMemoriesFeedOpen] = useState(false);
@@ -236,6 +241,19 @@ function KinoraApp() {
     setTimeout(() => fitView({ duration: 500 }), 100);
   };
 
+  // Update Relationship Metadata
+  const handleUpdateRelationship = async (
+    relationshipId: string,
+    updates: { startDate?: string; endDate?: string; notes?: string }
+  ) => {
+    await db.relationships.update(relationshipId, updates);
+  };
+
+  // Unlink Relationship
+  const handleUnlinkRelationship = async (relationshipId: string) => {
+    await db.relationships.delete(relationshipId);
+  };
+
   // Save Memory
   const handleSaveMemory = async (
     memoryData: Omit<Memory, 'id' | 'createdAt' | 'updatedAt'>
@@ -347,6 +365,10 @@ function KinoraApp() {
         }}
         onDelete={handleDeleteMember}
         onAddRelative={handleOpenQuickAdd}
+        onEditRelationship={(relation, relatedMember) =>
+          setEditingRelationship({ relation, relatedMember })
+        }
+        onUnlinkRelationship={handleUnlinkRelationship}
         onAddMemory={(m) => {
           setMemoryInitialMemberId(m.id);
           setIsAddMemoryOpen(true);
@@ -377,6 +399,18 @@ function KinoraApp() {
         existingMembers={members}
         relationships={relationships}
         onAddRelative={handleAddRelative}
+      />
+
+      {/* Edit / Unlink Relationship Modal */}
+      <EditRelationshipModal
+        key={editingRelationship?.relation.id || 'closed'}
+        isOpen={Boolean(editingRelationship)}
+        relationship={editingRelationship?.relation || null}
+        memberA={selectedMember}
+        memberB={editingRelationship?.relatedMember || null}
+        onClose={() => setEditingRelationship(null)}
+        onSave={handleUpdateRelationship}
+        onDelete={handleUnlinkRelationship}
       />
 
       {/* Add Memory Modal */}

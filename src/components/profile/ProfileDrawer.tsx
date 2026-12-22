@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
@@ -26,6 +26,8 @@ interface ProfileDrawerProps {
   onEdit: (member: FamilyMember) => void;
   onDelete: (memberId: string) => void;
   onAddRelative: (member: FamilyMember) => void;
+  onEditRelationship: (relation: Relationship, relatedMember: FamilyMember) => void;
+  onUnlinkRelationship: (relationshipId: string) => Promise<void>;
   onAddMemory: (member: FamilyMember) => void;
   onSelectMember: (member: FamilyMember) => void;
   onOpenMemoryLightbox: (memory: Memory) => void;
@@ -40,10 +42,14 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
   onEdit,
   onDelete,
   onAddRelative,
+  onEditRelationship,
+  onUnlinkRelationship,
   onAddMemory,
   onSelectMember,
   onOpenMemoryLightbox,
 }) => {
+  const [confirmUnlinkId, setConfirmUnlinkId] = useState<string | null>(null);
+
   if (!member) return null;
 
   // Filter memories tagged with this member
@@ -51,20 +57,30 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
     m.taggedMemberIds.includes(member.id)
   );
 
-  // Compute relatives
+  // Compute relatives paired with their Relationship record
   const parentRelationships = relationships.filter(
     (r) => r.type === 'parent-child' && r.targetId === member.id
   );
   const parents = parentRelationships
-    .map((r) => allMembers.find((m) => m.id === r.sourceId))
-    .filter(Boolean) as FamilyMember[];
+    .map((r) => ({
+      member: allMembers.find((m) => m.id === r.sourceId),
+      relation: r,
+    }))
+    .filter((entry): entry is { member: FamilyMember; relation: Relationship } =>
+      Boolean(entry.member)
+    );
 
   const childRelationships = relationships.filter(
     (r) => r.type === 'parent-child' && r.sourceId === member.id
   );
   const children = childRelationships
-    .map((r) => allMembers.find((m) => m.id === r.targetId))
-    .filter(Boolean) as FamilyMember[];
+    .map((r) => ({
+      member: allMembers.find((m) => m.id === r.targetId),
+      relation: r,
+    }))
+    .filter((entry): entry is { member: FamilyMember; relation: Relationship } =>
+      Boolean(entry.member)
+    );
 
   const spouseRelationships = relationships.filter(
     (r) =>
@@ -79,29 +95,116 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
         relation: r,
       };
     })
-    .filter((s) => Boolean(s.member)) as {
-    member: FamilyMember;
-    relation: Relationship;
-  }[];
+    .filter((entry): entry is { member: FamilyMember; relation: Relationship } =>
+      Boolean(entry.member)
+    );
 
   // Siblings: direct 'sibling' relationships + members sharing a recorded parent
   const parentIds = new Set(parentRelationships.map((r) => r.sourceId));
-  const siblingIds = new Set<string>();
+  const siblingMap = new Map<string, Relationship | undefined>();
   relationships.forEach((r) => {
     if (r.type === 'sibling') {
-      if (r.sourceId === member.id) siblingIds.add(r.targetId);
-      else if (r.targetId === member.id) siblingIds.add(r.sourceId);
+      const otherId =
+        r.sourceId === member.id ? r.targetId : r.targetId === member.id ? r.sourceId : null;
+      if (otherId) siblingMap.set(otherId, r);
     } else if (
       r.type === 'parent-child' &&
       parentIds.has(r.sourceId) &&
-      r.targetId !== member.id
+      r.targetId !== member.id &&
+      !siblingMap.has(r.targetId)
     ) {
-      siblingIds.add(r.targetId);
+      siblingMap.set(r.targetId, undefined);
     }
   });
-  const siblings = Array.from(siblingIds)
-    .map((id) => allMembers.find((m) => m.id === id))
-    .filter(Boolean) as FamilyMember[];
+  const siblings = Array.from(siblingMap.entries())
+    .map(([id, relation]) => ({
+      member: allMembers.find((m) => m.id === id),
+      relation,
+    }))
+    .filter((entry): entry is { member: FamilyMember; relation: Relationship | undefined } =>
+      Boolean(entry.member)
+    );
+
+  const hasAnyRelatives =
+    parents.length > 0 || spouses.length > 0 || children.length > 0 || siblings.length > 0;
+
+  const renderRelationChip = (
+    relMember: FamilyMember,
+    relation: Relationship | undefined,
+    hoverAccentClass: string,
+    extraLabel?: string
+  ) => {
+    const isConfirming = relation ? confirmUnlinkId === relation.id : false;
+
+    return (
+      <div
+        key={relation ? relation.id : `derived-${relMember.id}`}
+        className={`inline-flex items-center rounded-xl bg-white border border-[oklch(88%_0.02_80)] shadow-xs overflow-hidden transition-all ${hoverAccentClass}`}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setConfirmUnlinkId(null);
+            onSelectMember(relMember);
+          }}
+          className="px-2.5 py-1 text-xs font-medium text-[oklch(25%_0.03_55)] hover:text-inherit transition-colors"
+        >
+          {relMember.firstName} {relMember.lastName}
+          {extraLabel}
+        </button>
+
+        {relation && (
+          <div className="flex items-center border-l border-[oklch(92%_0.015_80)] pr-1 pl-0.5 gap-0.5">
+            {isConfirming ? (
+              <>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await onUnlinkRelationship(relation.id);
+                    setConfirmUnlinkId(null);
+                  }}
+                  className="px-1.5 py-0.5 rounded-lg bg-rose-600 text-white text-[10px] font-semibold hover:bg-rose-700"
+                  title="Confirm unlink"
+                >
+                  Unlink
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmUnlinkId(null)}
+                  className="p-1 rounded-lg text-[oklch(50%_0.02_55)] hover:bg-[oklch(95%_0.01_80)]"
+                  title="Cancel"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmUnlinkId(null);
+                    onEditRelationship(relation, relMember);
+                  }}
+                  className="p-1 rounded-lg text-[oklch(55%_0.02_55)] hover:text-[oklch(30%_0.03_55)] hover:bg-[oklch(95%_0.01_80)] transition-colors"
+                  title="Edit connection details"
+                >
+                  <Edit3 className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmUnlinkId(relation.id)}
+                  className="p-1 rounded-lg text-[oklch(55%_0.02_55)] hover:text-[oklch(55%_0.18_28)] hover:bg-rose-50 transition-colors"
+                  title="Unlink relationship"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   // Calculate age
   const calculateAge = () => {
@@ -123,6 +226,11 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
 
   const ageText = calculateAge();
 
+  const handleClose = () => {
+    setConfirmUnlinkId(null);
+    onClose();
+  };
+
   return (
     <AnimatePresence>
       <div className="fixed inset-0 z-40 pointer-events-none flex justify-end">
@@ -131,7 +239,7 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          onClick={onClose}
+          onClick={handleClose}
           className="fixed inset-0 bg-black/20 backdrop-blur-xs pointer-events-auto md:hidden"
         />
 
@@ -172,7 +280,7 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
                 <Trash2 className="w-4 h-4" />
               </button>
               <button
-                onClick={onClose}
+                onClick={handleClose}
                 className="p-2 rounded-xl text-[oklch(40%_0.02_55)] hover:bg-[oklch(96%_0.01_80)] transition-colors active:scale-95"
                 title="Close"
               >
@@ -287,6 +395,12 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
                 </button>
               </div>
 
+              {!hasAnyRelatives && (
+                <p className="text-xs text-[oklch(60%_0.02_55)] italic">
+                  No relatives linked yet. Use &ldquo;Add Relative&rdquo; to connect family members.
+                </p>
+              )}
+
               {/* Parents */}
               {parents.length > 0 && (
                 <div>
@@ -294,15 +408,13 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
                     Parents:
                   </span>
                   <div className="flex flex-wrap gap-1.5 mt-1">
-                    {parents.map((p) => (
-                      <button
-                        key={p.id}
-                        onClick={() => onSelectMember(p)}
-                        className="px-2.5 py-1 rounded-xl bg-white border border-[oklch(88%_0.02_80)] text-xs font-medium text-[oklch(25%_0.03_55)] hover:border-[oklch(74%_0.17_68)] hover:text-[oklch(74%_0.17_68)] transition-all shadow-xs"
-                      >
-                        {p.firstName} {p.lastName}
-                      </button>
-                    ))}
+                    {parents.map(({ member: p, relation }) =>
+                      renderRelationChip(
+                        p,
+                        relation,
+                        'hover:border-[oklch(74%_0.17_68)] hover:text-[oklch(74%_0.17_68)]'
+                      )
+                    )}
                   </div>
                 </div>
               )}
@@ -315,16 +427,19 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
                     <span>Spouse / Partner:</span>
                   </span>
                   <div className="flex flex-wrap gap-1.5 mt-1">
-                    {spouses.map(({ member: sp, relation }) => (
-                      <button
-                        key={sp.id}
-                        onClick={() => onSelectMember(sp)}
-                        className="px-2.5 py-1 rounded-xl bg-white border border-[oklch(88%_0.02_80)] text-xs font-medium text-[oklch(25%_0.03_55)] hover:border-[oklch(68%_0.18_28)] hover:text-[oklch(68%_0.18_28)] transition-all shadow-xs"
-                      >
-                        {sp.firstName} {sp.lastName}
-                        {relation.startDate && ` (m. ${relation.startDate.slice(0, 4)})`}
-                      </button>
-                    ))}
+                    {spouses.map(({ member: sp, relation }) => {
+                      const dateSuffix = relation.startDate
+                        ? relation.endDate
+                          ? ` (${relation.startDate.slice(0, 4)}–${relation.endDate.slice(0, 4)})`
+                          : ` (m. ${relation.startDate.slice(0, 4)})`
+                        : undefined;
+                      return renderRelationChip(
+                        sp,
+                        relation,
+                        'hover:border-[oklch(68%_0.18_28)] hover:text-[oklch(68%_0.18_28)]',
+                        dateSuffix
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -336,15 +451,13 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
                     Children:
                   </span>
                   <div className="flex flex-wrap gap-1.5 mt-1">
-                    {children.map((c) => (
-                      <button
-                        key={c.id}
-                        onClick={() => onSelectMember(c)}
-                        className="px-2.5 py-1 rounded-xl bg-white border border-[oklch(88%_0.02_80)] text-xs font-medium text-[oklch(25%_0.03_55)] hover:border-[oklch(74%_0.17_68)] hover:text-[oklch(74%_0.17_68)] transition-all shadow-xs"
-                      >
-                        {c.firstName} {c.lastName}
-                      </button>
-                    ))}
+                    {children.map(({ member: c, relation }) =>
+                      renderRelationChip(
+                        c,
+                        relation,
+                        'hover:border-[oklch(74%_0.17_68)] hover:text-[oklch(74%_0.17_68)]'
+                      )
+                    )}
                   </div>
                 </div>
               )}
@@ -356,15 +469,13 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
                     Siblings:
                   </span>
                   <div className="flex flex-wrap gap-1.5 mt-1">
-                    {siblings.map((sib) => (
-                      <button
-                        key={sib.id}
-                        onClick={() => onSelectMember(sib)}
-                        className="px-2.5 py-1 rounded-xl bg-white border border-[oklch(88%_0.02_80)] text-xs font-medium text-[oklch(25%_0.03_55)] hover:border-[oklch(65%_0.14_150)] hover:text-[oklch(50%_0.14_150)] transition-all shadow-xs"
-                      >
-                        {sib.firstName} {sib.lastName}
-                      </button>
-                    ))}
+                    {siblings.map(({ member: sib, relation }) =>
+                      renderRelationChip(
+                        sib,
+                        relation,
+                        'hover:border-[oklch(65%_0.14_150)] hover:text-[oklch(50%_0.14_150)]'
+                      )
+                    )}
                   </div>
                 </div>
               )}
