@@ -3,9 +3,10 @@ import type { Node, Edge } from '@xyflow/react';
 import type { FamilyMember } from '../types/member';
 import type { Relationship } from '../types/relationship';
 
-// Compact circular avatar dimensions
+// Circular avatar (64x64) inside w-24 (96px) container + name & optional maiden name below
 const NODE_WIDTH = 96;
-const NODE_HEIGHT = 96;
+const NODE_HEIGHT = 122;
+const SPOUSE_GAP = 42;
 
 export interface LayoutOptions {
   direction?: 'TB' | 'LR';
@@ -14,14 +15,17 @@ export interface LayoutOptions {
 }
 
 /**
- * Calculates hierarchical generation layout for members & relationships using Dagre
+ * Calculates hierarchical generation layout for members & relationships using Dagre.
+ * Spouses are grouped into horizontal couple units so partners share the same rank
+ * and stay adjacent, and sibling links share the same generation tier.
  */
 export function getTreeLayout(
   members: FamilyMember[],
   relationships: Relationship[],
   options: LayoutOptions = {}
 ): { nodes: Node[]; edges: Edge[] } {
-  const { direction = 'TB', nodeSeparation = 45, rankSeparation = 85 } = options;
+  const { direction = 'TB', nodeSeparation = 48, rankSeparation = 72 } = options;
+  const isVertical = direction === 'TB';
 
   const dagreGraph = new dagre.graphlib.Graph();
   dagreGraph.setDefaultEdgeLabel(() => ({}));
@@ -33,108 +37,181 @@ export function getTreeLayout(
     marginy: 30,
   });
 
-  // 1. Add nodes to Dagre
-  members.forEach((member) => {
-    dagreGraph.setNode(member.id, { width: NODE_WIDTH, height: NODE_HEIGHT });
-  });
-
-  // 2. Add edges to Dagre
-  const parentByChild = new Map<string, string>();
+  // 1. Group connected spouses into horizontal (or vertical for LR) partner units
+  const spouseAdj = new Map<string, string[]>();
   relationships.forEach((rel) => {
-    if (rel.type === 'parent-child') {
-      dagreGraph.setEdge(rel.sourceId, rel.targetId, { weight: 2 });
-      if (!parentByChild.has(rel.targetId)) {
-        parentByChild.set(rel.targetId, rel.sourceId);
-      }
-    } else if (rel.type === 'spouse') {
-      dagreGraph.setEdge(rel.sourceId, rel.targetId, { weight: 1 });
+    if (rel.type === 'spouse') {
+      const aList = spouseAdj.get(rel.sourceId) || [];
+      aList.push(rel.targetId);
+      spouseAdj.set(rel.sourceId, aList);
+
+      const bList = spouseAdj.get(rel.targetId) || [];
+      bList.push(rel.sourceId);
+      spouseAdj.set(rel.targetId, bList);
     }
   });
 
-  // Group explicit sibling links on the same generation rank via parent or virtual root
+  const memberToGroup = new Map<string, string>();
+  const groups: { id: string; memberIds: string[] }[] = [];
+  const visitedMembers = new Set<string>();
+
+  members.forEach((member) => {
+    if (visitedMembers.has(member.id)) return;
+    const component: string[] = [];
+    const queue: string[] = [member.id];
+    visitedMembers.add(member.id);
+
+    while (queue.length > 0) {
+      const curr = queue.shift()!;
+      component.push(curr);
+      for (const partnerId of spouseAdj.get(curr) || []) {
+        if (!visitedMembers.has(partnerId)) {
+          visitedMembers.add(partnerId);
+          queue.push(partnerId);
+        }
+      }
+    }
+
+    const groupId = component.length === 1 ? component[0] : `__spouse_group_${groups.length}`;
+    component.forEach((id) => memberToGroup.set(id, groupId));
+    groups.push({ id: groupId, memberIds: component });
+  });
+
+  // 2. Add couple/single nodes to Dagre
+  groups.forEach((group) => {
+    const count = group.memberIds.length;
+    const width = isVertical
+      ? count * NODE_WIDTH + (count - 1) * SPOUSE_GAP
+      : NODE_WIDTH;
+    const height = isVertical
+      ? NODE_HEIGHT
+      : count * NODE_HEIGHT + (count - 1) * SPOUSE_GAP;
+    dagreGraph.setNode(group.id, { width, height });
+  });
+
+  // 3. Add parent-child edges between Dagre groups (deduplicated)
+  const parentGroupByChildGroup = new Map<string, string>();
+  const addedEdges = new Set<string>();
+
+  const addDagreEdge = (sourceGroup: string, targetGroup: string, weight: number) => {
+    if (sourceGroup === targetGroup) return;
+    const key = `${sourceGroup}->${targetGroup}`;
+    if (addedEdges.has(key)) return;
+    addedEdges.add(key);
+    dagreGraph.setEdge(sourceGroup, targetGroup, { weight });
+  };
+
+  relationships.forEach((rel) => {
+    if (rel.type === 'parent-child') {
+      const sourceGroup = memberToGroup.get(rel.sourceId);
+      const targetGroup = memberToGroup.get(rel.targetId);
+      if (sourceGroup && targetGroup && sourceGroup !== targetGroup) {
+        addDagreEdge(sourceGroup, targetGroup, 2);
+        if (!parentGroupByChildGroup.has(targetGroup)) {
+          parentGroupByChildGroup.set(targetGroup, sourceGroup);
+        }
+      }
+    }
+  });
+
+  // 4. Keep explicit sibling links on the same generation rank via shared or virtual parent
   const siblingRels = relationships.filter((r) => r.type === 'sibling');
   if (siblingRels.length > 0) {
-    // Union-Find / connected components for siblings without parents
-    const adj = new Map<string, Set<string>>();
+    const sibAdj = new Map<string, Set<string>>();
     siblingRels.forEach((rel) => {
-      if (!adj.has(rel.sourceId)) adj.set(rel.sourceId, new Set());
-      if (!adj.has(rel.targetId)) adj.set(rel.targetId, new Set());
-      adj.get(rel.sourceId)!.add(rel.targetId);
-      adj.get(rel.targetId)!.add(rel.sourceId);
+      const gA = memberToGroup.get(rel.sourceId);
+      const gB = memberToGroup.get(rel.targetId);
+      if (!gA || !gB || gA === gB) return;
+      if (!sibAdj.has(gA)) sibAdj.set(gA, new Set());
+      if (!sibAdj.has(gB)) sibAdj.set(gB, new Set());
+      sibAdj.get(gA)!.add(gB);
+      sibAdj.get(gB)!.add(gA);
     });
 
-    const visited = new Set<string>();
-    let groupIdx = 0;
+    const visitedGroups = new Set<string>();
+    let sibGroupIdx = 0;
 
-    for (const startId of adj.keys()) {
-      if (visited.has(startId)) continue;
+    for (const startGroup of sibAdj.keys()) {
+      if (visitedGroups.has(startGroup)) continue;
       const component: string[] = [];
-      const queue = [startId];
-      visited.add(startId);
+      const queue = [startGroup];
+      visitedGroups.add(startGroup);
 
       while (queue.length > 0) {
         const curr = queue.shift()!;
         component.push(curr);
-        for (const next of adj.get(curr) || []) {
-          if (!visited.has(next)) {
-            visited.add(next);
+        for (const next of sibAdj.get(curr) || []) {
+          if (!visitedGroups.has(next)) {
+            visitedGroups.add(next);
             queue.push(next);
           }
         }
       }
 
-      // Use an existing parent in the component if any, otherwise a virtual parent node
       const sharedParent = component
-        .map((id) => parentByChild.get(id))
+        .map((gid) => parentGroupByChildGroup.get(gid))
         .find((p): p is string => Boolean(p));
 
       if (sharedParent) {
-        component.forEach((id) => {
-          if (!parentByChild.has(id)) {
-            dagreGraph.setEdge(sharedParent, id, { weight: 1 });
+        component.forEach((gid) => {
+          if (!parentGroupByChildGroup.has(gid)) {
+            addDagreEdge(sharedParent, gid, 1);
           }
         });
       } else {
-        const virtualId = `__sibling_group_${groupIdx++}`;
+        const virtualId = `__sibling_group_${sibGroupIdx++}`;
         dagreGraph.setNode(virtualId, { width: 1, height: 1 });
-        component.forEach((id) => {
-          dagreGraph.setEdge(virtualId, id, { weight: 1 });
+        component.forEach((gid) => {
+          addDagreEdge(virtualId, gid, 1);
         });
       }
     }
   }
 
-  // 3. Compute layout
+  // 5. Compute layout
   dagre.layout(dagreGraph);
 
-  // 4. Transform into React Flow Nodes
+  // 6. Unpack groups into individual React Flow Nodes
   const posById = new Map<string, { x: number; y: number }>();
-  const nodes: Node[] = members.map((member) => {
-    const nodeWithPosition = dagreGraph.node(member.id);
-    const pos = {
-      x: (nodeWithPosition?.x ?? 0) - NODE_WIDTH / 2,
-      y: (nodeWithPosition?.y ?? 0) - NODE_HEIGHT / 2,
-    };
-    posById.set(member.id, pos);
-    return {
-      id: member.id,
-      type: 'member',
-      position: pos,
-      data: {
-        member,
-      },
-    };
+  const memberById = new Map(members.map((m) => [m.id, m]));
+  const nodes: Node[] = [];
+
+  groups.forEach((group) => {
+    const groupNode = dagreGraph.node(group.id);
+    const groupWidth = groupNode?.width ?? NODE_WIDTH;
+    const groupHeight = groupNode?.height ?? NODE_HEIGHT;
+    const startX = (groupNode?.x ?? 0) - groupWidth / 2;
+    const startY = (groupNode?.y ?? 0) - groupHeight / 2;
+
+    group.memberIds.forEach((memberId, index) => {
+      const member = memberById.get(memberId);
+      if (!member) return;
+      const pos = isVertical
+        ? { x: startX + index * (NODE_WIDTH + SPOUSE_GAP), y: startY }
+        : { x: startX, y: startY + index * (NODE_HEIGHT + SPOUSE_GAP) };
+
+      posById.set(memberId, pos);
+      nodes.push({
+        id: member.id,
+        type: 'member',
+        position: pos,
+        data: {
+          member,
+        },
+      });
+    });
   });
 
-  // 5. Transform into React Flow Edges with organic Curved Bezier Lines
+  // 7. Transform into React Flow Edges with dynamic horizontal handle orientation
   const edges: Edge[] = relationships.map((rel) => {
     const isSpouse = rel.type === 'spouse';
     const isSibling = rel.type === 'sibling';
 
-    if (isSibling) {
+    if (isSpouse || isSibling) {
       const sourceX = posById.get(rel.sourceId)?.x ?? 0;
       const targetX = posById.get(rel.targetId)?.x ?? 0;
       const leftToRight = sourceX <= targetX;
+
       return {
         id: rel.id,
         source: leftToRight ? rel.sourceId : rel.targetId,
@@ -142,11 +219,18 @@ export function getTreeLayout(
         sourceHandle: 'right',
         targetHandle: 'left',
         type: 'default',
-        style: {
-          stroke: 'oklch(65% 0.14 150)',
-          strokeWidth: 2,
-          strokeDasharray: '6,3',
-        },
+        animated: isSpouse,
+        style: isSpouse
+          ? {
+              stroke: 'oklch(68% 0.18 28)',
+              strokeWidth: 2,
+              strokeDasharray: '4,4',
+            }
+          : {
+              stroke: 'oklch(65% 0.14 150)',
+              strokeWidth: 2,
+              strokeDasharray: '6,3',
+            },
         data: {
           relationship: rel,
         },
@@ -157,14 +241,13 @@ export function getTreeLayout(
       id: rel.id,
       source: rel.sourceId,
       target: rel.targetId,
-      sourceHandle: isSpouse ? 'right' : 'bottom',
-      targetHandle: isSpouse ? 'left' : 'top',
+      sourceHandle: 'bottom',
+      targetHandle: 'top',
       type: 'default', // Smooth Cubic Bezier Curves
-      animated: isSpouse,
+      animated: false,
       style: {
-        stroke: isSpouse ? 'oklch(68% 0.18 28)' : 'oklch(74% 0.17 68)',
-        strokeWidth: isSpouse ? 2 : 2.5,
-        strokeDasharray: isSpouse ? '4,4' : undefined,
+        stroke: 'oklch(74% 0.17 68)',
+        strokeWidth: 2.5,
       },
       data: {
         relationship: rel,
