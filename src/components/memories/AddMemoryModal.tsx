@@ -10,6 +10,7 @@ interface AddMemoryModalProps {
   onClose: () => void;
   allMembers: FamilyMember[];
   initialMemberId?: string;
+  initialData?: Memory | null;
   onSaveMemory: (memoryData: Omit<Memory, 'id' | 'createdAt' | 'updatedAt'>) => Promise<void>;
 }
 
@@ -18,27 +19,19 @@ export const AddMemoryModal: React.FC<AddMemoryModalProps> = ({
   onClose,
   allMembers,
   initialMemberId,
+  initialData,
   onSaveMemory,
 }) => {
-  const [title, setTitle] = useState('');
-  const [caption, setCaption] = useState('');
-  const [imageUrl, setImageUrl] = useState('');
-  const [dateTaken, setDateTaken] = useState('');
-  const [location, setLocation] = useState('');
-  const [taggedMemberIds, setTaggedMemberIds] = useState<string[]>([]);
+  const [title, setTitle] = useState(initialData?.title || '');
+  const [caption, setCaption] = useState(initialData?.caption || '');
+  const [imageUrl, setImageUrl] = useState(initialData?.imageUrl || '');
+  const [dateTaken, setDateTaken] = useState(initialData?.dateTaken || '');
+  const [location, setLocation] = useState(initialData?.location || '');
+  const [taggedMemberIds, setTaggedMemberIds] = useState<string[]>(
+    initialData?.taggedMemberIds || (initialMemberId ? [initialMemberId] : [])
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-
-  React.useEffect(() => {
-    if (isOpen) {
-      setTitle('');
-      setCaption('');
-      setImageUrl('');
-      setDateTaken('');
-      setLocation('');
-      setTaggedMemberIds(initialMemberId ? [initialMemberId] : []);
-    }
-  }, [isOpen, initialMemberId]);
 
   if (!isOpen) return null;
 
@@ -90,7 +83,7 @@ export const AddMemoryModal: React.FC<AddMemoryModalProps> = ({
         dateTaken: dateTaken.trim() || undefined,
         location: location.trim() || undefined,
         taggedMemberIds,
-        isFavorite: false,
+        isFavorite: initialData?.isFavorite ?? false,
       });
       onClose();
     } finally {
@@ -100,7 +93,7 @@ export const AddMemoryModal: React.FC<AddMemoryModalProps> = ({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
+      <div className="fixed inset-0 z-[120] flex items-center justify-center p-2 sm:p-4">
         {/* Backdrop */}
         <motion.div
           initial={{ opacity: 0 }}
@@ -125,10 +118,12 @@ export const AddMemoryModal: React.FC<AddMemoryModalProps> = ({
               </div>
               <div>
                 <h2 className="font-['Lobster_Two'] text-xl sm:text-2xl font-bold text-[oklch(22%_0.03_55)]">
-                  Add Family Memory
+                  {initialData ? 'Edit Family Memory' : 'Add Family Memory'}
                 </h2>
                 <p className="text-[11px] sm:text-xs text-[oklch(55%_0.02_60)]">
-                  Preserve a photo and story for generations to come
+                  {initialData
+                    ? 'Update the photo, details, or tagged family members'
+                    : 'Preserve a photo and story for generations to come'}
                 </p>
               </div>
             </div>
@@ -310,7 +305,7 @@ export const AddMemoryModal: React.FC<AddMemoryModalProps> = ({
                 disabled={isSubmitting || !imageUrl || !title.trim()}
                 className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[oklch(74%_0.17_68)] to-[oklch(68%_0.18_28)] text-white text-xs sm:text-sm font-semibold shadow-[0_4px_16px_-2px_oklch(74%_0.17_68/0.35)] hover:brightness-105 active:scale-95 transition-all disabled:opacity-50"
               >
-                Save Memory
+                {initialData ? 'Save Changes' : 'Save Memory'}
               </button>
             </div>
           </form>

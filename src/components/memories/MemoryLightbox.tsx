@@ -1,6 +1,16 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ChevronLeft, ChevronRight, Calendar, MapPin, Users } from 'lucide-react';
+import {
+  X,
+  ChevronLeft,
+  ChevronRight,
+  Calendar,
+  MapPin,
+  Users,
+  Heart,
+  Edit3,
+  Trash2,
+} from 'lucide-react';
 import type { Memory } from '../../types/memory';
 import type { FamilyMember } from '../../types/member';
 
@@ -8,28 +18,53 @@ interface MemoryLightboxProps {
   memory: Memory | null;
   memoriesList: Memory[];
   allMembers: FamilyMember[];
+  disableShortcuts?: boolean;
   onClose: () => void;
   onSelectMember: (member: FamilyMember) => void;
   onNavigate: (direction: 'prev' | 'next') => void;
+  onToggleFavorite: (memory: Memory) => Promise<void>;
+  onEdit: (memory: Memory) => void;
+  onDelete: (memoryId: string) => Promise<void>;
 }
 
 export const MemoryLightbox: React.FC<MemoryLightboxProps> = ({
   memory,
   memoriesList,
   allMembers,
+  disableShortcuts = false,
   onClose,
   onSelectMember,
   onNavigate,
+  onToggleFavorite,
+  onEdit,
+  onDelete,
 }) => {
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
   useEffect(() => {
+    if (disableShortcuts) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-      if (e.key === 'ArrowLeft') onNavigate('prev');
-      if (e.key === 'ArrowRight') onNavigate('next');
+      const targetTag = (e.target as HTMLElement | null)?.tagName;
+      if (targetTag === 'INPUT' || targetTag === 'TEXTAREA' || targetTag === 'SELECT') {
+        return;
+      }
+      if (e.key === 'Escape') {
+        setConfirmDelete(false);
+        onClose();
+      }
+      if (e.key === 'ArrowLeft') {
+        setConfirmDelete(false);
+        onNavigate('prev');
+      }
+      if (e.key === 'ArrowRight') {
+        setConfirmDelete(false);
+        onNavigate('next');
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, onNavigate]);
+  }, [disableShortcuts, onClose, onNavigate]);
 
   if (!memory) return null;
 
@@ -54,10 +89,64 @@ export const MemoryLightbox: React.FC<MemoryLightboxProps> = ({
           className="fixed inset-0 bg-black/92 backdrop-blur-2xl"
         />
 
-        {/* Top Floating Close Button */}
+        {/* Top Floating Action & Close Bar */}
         <div className="absolute top-3 right-3 sm:top-5 sm:right-5 z-[110] flex items-center gap-2">
           <button
-            onClick={onClose}
+            onClick={() => onToggleFavorite(memory)}
+            className={`w-10 h-10 rounded-full flex items-center justify-center transition-all backdrop-blur-md active:scale-95 border ${
+              memory.isFavorite
+                ? 'bg-rose-500/25 border-rose-300/40 text-rose-300 hover:bg-rose-500/35'
+                : 'bg-white/10 border-white/10 text-white/90 hover:bg-white/20'
+            }`}
+            title={memory.isFavorite ? 'Remove from favorites' : 'Mark as favorite'}
+          >
+            <Heart className={`w-4 h-4 ${memory.isFavorite ? 'fill-rose-400 text-rose-400' : ''}`} />
+          </button>
+
+          <button
+            onClick={() => {
+              setConfirmDelete(false);
+              onEdit(memory);
+            }}
+            className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white/90 flex items-center justify-center transition-all backdrop-blur-md active:scale-95 border border-white/10"
+            title="Edit memory"
+          >
+            <Edit3 className="w-4 h-4" />
+          </button>
+
+          {confirmDelete ? (
+            <button
+              disabled={isDeleting}
+              onClick={async () => {
+                setIsDeleting(true);
+                try {
+                  await onDelete(memory.id);
+                  setConfirmDelete(false);
+                } finally {
+                  setIsDeleting(false);
+                }
+              }}
+              className="h-10 px-3.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-all backdrop-blur-md active:scale-95 border border-rose-400/30 shadow-lg disabled:opacity-50"
+              title="Click again to permanently delete"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Confirm Delete</span>
+            </button>
+          ) : (
+            <button
+              onClick={() => setConfirmDelete(true)}
+              className="w-10 h-10 rounded-full bg-white/10 hover:bg-rose-500/30 text-white/90 hover:text-rose-200 flex items-center justify-center transition-all backdrop-blur-md active:scale-95 border border-white/10"
+              title="Delete memory"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
+
+          <button
+            onClick={() => {
+              setConfirmDelete(false);
+              onClose();
+            }}
             className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white/90 flex items-center justify-center transition-all backdrop-blur-md active:scale-95 border border-white/10"
             title="Close (Esc)"
           >
@@ -68,7 +157,10 @@ export const MemoryLightbox: React.FC<MemoryLightboxProps> = ({
         {/* Navigation Arrows */}
         {hasPrev && (
           <button
-            onClick={() => onNavigate('prev')}
+            onClick={() => {
+              setConfirmDelete(false);
+              onNavigate('prev');
+            }}
             className="absolute left-2 sm:left-6 top-1/2 -translate-y-1/2 z-[110] w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white transition-all backdrop-blur-md active:scale-95 flex items-center justify-center border border-white/10 shadow-lg"
             title="Previous (Left Arrow)"
           >
@@ -78,7 +170,10 @@ export const MemoryLightbox: React.FC<MemoryLightboxProps> = ({
 
         {hasNext && (
           <button
-            onClick={() => onNavigate('next')}
+            onClick={() => {
+              setConfirmDelete(false);
+              onNavigate('next');
+            }}
             className="absolute right-2 sm:right-6 top-1/2 -translate-y-1/2 z-[110] w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white transition-all backdrop-blur-md active:scale-95 flex items-center justify-center border border-white/10 shadow-lg"
             title="Next (Right Arrow)"
           >

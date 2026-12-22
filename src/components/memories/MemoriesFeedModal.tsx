@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Camera, Plus, Search, MapPin, Users } from 'lucide-react';
+import { X, Camera, Plus, Search, MapPin, Users, Heart } from 'lucide-react';
 import type { Memory } from '../../types/memory';
 import type { FamilyMember } from '../../types/member';
 
@@ -10,6 +10,7 @@ interface MemoriesFeedModalProps {
   memories: Memory[];
   allMembers: FamilyMember[];
   onOpenMemory: (memory: Memory) => void;
+  onToggleFavorite: (memory: Memory) => Promise<void>;
   onAddNewMemory: () => void;
 }
 
@@ -19,14 +20,19 @@ export const MemoriesFeedModal: React.FC<MemoriesFeedModalProps> = ({
   memories,
   allMembers,
   onOpenMemory,
+  onToggleFavorite,
   onAddNewMemory,
 }) => {
   const [filterMemberId, setFilterMemberId] = useState<string>('all');
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   if (!isOpen) return null;
 
   const filteredMemories = memories.filter((mem) => {
+    if (favoritesOnly && !mem.isFavorite) {
+      return false;
+    }
     if (filterMemberId !== 'all' && !mem.taggedMemberIds.includes(filterMemberId)) {
       return false;
     }
@@ -112,7 +118,7 @@ export const MemoriesFeedModal: React.FC<MemoriesFeedModalProps> = ({
               )}
             </div>
 
-            {/* People Filter Pills */}
+            {/* People & Favorites Filter Pills */}
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
               <button
                 onClick={() => setFilterMemberId('all')}
@@ -123,6 +129,18 @@ export const MemoriesFeedModal: React.FC<MemoriesFeedModalProps> = ({
                 }`}
               >
                 All Moments
+              </button>
+
+              <button
+                onClick={() => setFavoritesOnly((prev) => !prev)}
+                className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-all active:scale-95 ${
+                  favoritesOnly
+                    ? 'bg-rose-600 text-white shadow-xs'
+                    : 'bg-white border border-[oklch(89%_0.015_80)] text-[oklch(45%_0.02_55)] hover:bg-[oklch(96%_0.01_80)]'
+                }`}
+              >
+                <Heart className={`w-3 h-3 ${favoritesOnly ? 'fill-white' : 'text-rose-500'}`} />
+                <span>Favorites</span>
               </button>
 
               {allMembers.map((member) => {
@@ -193,20 +211,37 @@ export const MemoriesFeedModal: React.FC<MemoriesFeedModalProps> = ({
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
 
-                      {/* Top Badges */}
-                      <div className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none">
+                      {/* Top Badges & Favorite Toggle */}
+                      <div className="absolute top-3 left-3 right-3 flex items-center justify-between">
                         {mem.dateTaken ? (
-                          <span className="text-[10px] sm:text-[11px] font-semibold text-white/95 px-2.5 py-1 rounded-full bg-black/40 backdrop-blur-md border border-white/10 shadow-xs">
+                          <span className="pointer-events-none text-[10px] sm:text-[11px] font-semibold text-white/95 px-2.5 py-1 rounded-full bg-black/40 backdrop-blur-md border border-white/10 shadow-xs">
                             {mem.dateTaken}
                           </span>
                         ) : <span />}
 
-                        {taggedCount > 0 && (
-                          <span className="flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-white/95 px-2.5 py-1 rounded-full bg-black/40 backdrop-blur-md border border-white/10 shadow-xs">
-                            <Users className="w-3 h-3 text-amber-300" />
-                            <span>{taggedCount}</span>
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1.5">
+                          {taggedCount > 0 && (
+                            <span className="pointer-events-none flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-white/95 px-2.5 py-1 rounded-full bg-black/40 backdrop-blur-md border border-white/10 shadow-xs">
+                              <Users className="w-3 h-3 text-amber-300" />
+                              <span>{taggedCount}</span>
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onToggleFavorite(mem);
+                            }}
+                            title={mem.isFavorite ? 'Remove from favorites' : 'Mark as favorite'}
+                            className={`w-7 h-7 rounded-full flex items-center justify-center backdrop-blur-md border transition-all active:scale-90 ${
+                              mem.isFavorite
+                                ? 'bg-rose-500/80 border-rose-300/60 text-white shadow-xs'
+                                : 'bg-black/40 border-white/10 text-white/80 opacity-0 group-hover:opacity-100 hover:bg-black/60'
+                            }`}
+                          >
+                            <Heart className={`w-3.5 h-3.5 ${mem.isFavorite ? 'fill-white' : ''}`} />
+                          </button>
+                        </div>
                       </div>
 
                       {/* Bottom Gradient Scrim & Titles with Lobster Two */}

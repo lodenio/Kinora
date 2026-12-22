@@ -49,9 +49,10 @@ function KinoraApp() {
     relatedMember: FamilyMember;
   } | null>(null);
   const [isAddMemoryOpen, setIsAddMemoryOpen] = useState(false);
+  const [editingMemory, setEditingMemory] = useState<Memory | null>(null);
   const [memoryInitialMemberId, setMemoryInitialMemberId] = useState<string | undefined>();
   const [isMemoriesFeedOpen, setIsMemoriesFeedOpen] = useState(false);
-  const [activeLightboxMemory, setActiveLightboxMemory] = useState<Memory | null>(null);
+  const [activeLightboxMemoryId, setActiveLightboxMemoryId] = useState<string | null>(null);
   const [isMoving, setIsMoving] = useState(false);
   const [layoutVersion, setLayoutVersion] = useState(0);
 
@@ -65,10 +66,18 @@ function KinoraApp() {
     return getTreeLayout(members, relationships);
   }, [members, relationships]);
 
-  // Derive selectedMember directly from live DB query
+  // Derive selectedMember and activeLightboxMemory directly from live DB queries
   const selectedMember = useMemo(
     () => (selectedMemberId ? members.find((m) => m.id === selectedMemberId) ?? null : null),
     [members, selectedMemberId]
+  );
+
+  const activeLightboxMemory = useMemo(
+    () =>
+      activeLightboxMemoryId
+        ? memories.find((m) => m.id === activeLightboxMemoryId) ?? null
+        : null,
+    [memories, activeLightboxMemoryId]
   );
 
   // Auto-center on selected member
@@ -254,17 +263,40 @@ function KinoraApp() {
     await db.relationships.delete(relationshipId);
   };
 
-  // Save Memory
+  // Save or Update Memory
   const handleSaveMemory = async (
     memoryData: Omit<Memory, 'id' | 'createdAt' | 'updatedAt'>
   ) => {
-    const newId = generateId('mem');
-    await db.memories.add({
-      id: newId,
-      ...memoryData,
-      createdAt: Date.now(),
+    if (editingMemory) {
+      await db.memories.update(editingMemory.id, {
+        ...memoryData,
+        updatedAt: Date.now(),
+      });
+    } else {
+      const newId = generateId('mem');
+      await db.memories.add({
+        id: newId,
+        ...memoryData,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+    }
+  };
+
+  // Toggle Memory Favorite
+  const handleToggleFavoriteMemory = async (memory: Memory) => {
+    await db.memories.update(memory.id, {
+      isFavorite: !memory.isFavorite,
       updatedAt: Date.now(),
     });
+  };
+
+  // Delete Memory
+  const handleDeleteMemory = async (memoryId: string) => {
+    await db.memories.delete(memoryId);
+    if (activeLightboxMemoryId === memoryId) {
+      setActiveLightboxMemoryId(null);
+    }
   };
 
   // JSON Export
@@ -304,6 +336,7 @@ function KinoraApp() {
   const handleReset = async () => {
     await resetDatabaseToDefault();
     setSelectedMemberId(null);
+    setActiveLightboxMemoryId(null);
     setTimeout(() => fitView({ duration: 600 }), 200);
   };
 
@@ -312,9 +345,9 @@ function KinoraApp() {
     if (!activeLightboxMemory) return;
     const currentIndex = memories.findIndex((m) => m.id === activeLightboxMemory.id);
     if (direction === 'prev' && currentIndex > 0) {
-      setActiveLightboxMemory(memories[currentIndex - 1]);
+      setActiveLightboxMemoryId(memories[currentIndex - 1].id);
     } else if (direction === 'next' && currentIndex < memories.length - 1) {
-      setActiveLightboxMemory(memories[currentIndex + 1]);
+      setActiveLightboxMemoryId(memories[currentIndex + 1].id);
     }
   };
 
@@ -370,11 +403,12 @@ function KinoraApp() {
         }
         onUnlinkRelationship={handleUnlinkRelationship}
         onAddMemory={(m) => {
+          setEditingMemory(null);
           setMemoryInitialMemberId(m.id);
           setIsAddMemoryOpen(true);
         }}
         onSelectMember={handleSelectMember}
-        onOpenMemoryLightbox={(mem) => setActiveLightboxMemory(mem)}
+        onOpenMemoryLightbox={(mem) => setActiveLightboxMemoryId(mem.id)}
       />
 
       {/* Add / Edit Member Modal */}
@@ -413,12 +447,17 @@ function KinoraApp() {
         onDelete={handleUnlinkRelationship}
       />
 
-      {/* Add Memory Modal */}
+      {/* Add / Edit Memory Modal */}
       <AddMemoryModal
+        key={`${editingMemory?.id || 'new'}-${memoryInitialMemberId || 'none'}-${isAddMemoryOpen ? 'open' : 'closed'}`}
         isOpen={isAddMemoryOpen}
-        onClose={() => setIsAddMemoryOpen(false)}
+        onClose={() => {
+          setIsAddMemoryOpen(false);
+          setEditingMemory(null);
+        }}
         allMembers={members}
         initialMemberId={memoryInitialMemberId}
+        initialData={editingMemory}
         onSaveMemory={handleSaveMemory}
       />
 
@@ -428,9 +467,11 @@ function KinoraApp() {
         onClose={() => setIsMemoriesFeedOpen(false)}
         memories={memories}
         allMembers={members}
-        onOpenMemory={(mem) => setActiveLightboxMemory(mem)}
+        onOpenMemory={(mem) => setActiveLightboxMemoryId(mem.id)}
+        onToggleFavorite={handleToggleFavoriteMemory}
         onAddNewMemory={() => {
           setIsMemoriesFeedOpen(false);
+          setEditingMemory(null);
           setMemoryInitialMemberId(undefined);
           setIsAddMemoryOpen(true);
         }}
@@ -441,13 +482,21 @@ function KinoraApp() {
         memory={activeLightboxMemory}
         memoriesList={memories}
         allMembers={members}
-        onClose={() => setActiveLightboxMemory(null)}
+        disableShortcuts={isAddMemoryOpen}
+        onClose={() => setActiveLightboxMemoryId(null)}
         onSelectMember={(m) => {
-          setActiveLightboxMemory(null);
+          setActiveLightboxMemoryId(null);
           setIsMemoriesFeedOpen(false);
           handleSelectMember(m);
         }}
         onNavigate={handleLightboxNavigate}
+        onToggleFavorite={handleToggleFavoriteMemory}
+        onEdit={(mem) => {
+          setEditingMemory(mem);
+          setMemoryInitialMemberId(undefined);
+          setIsAddMemoryOpen(true);
+        }}
+        onDelete={handleDeleteMemory}
       />
     </div>
   );
