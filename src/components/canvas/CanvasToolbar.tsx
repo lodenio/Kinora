@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import React, { useState, useEffect, useRef } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   Sparkles,
   Maximize2,
@@ -47,6 +47,42 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   const [isViewMenuOpen, setIsViewMenuOpen] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
 
+  const viewMenuRef = useRef<HTMLDivElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+
+  // Close dropdown menus on outside pointerdown, and close menus/search on Escape
+  useEffect(() => {
+    if (!isViewMenuOpen && !isMoreMenuOpen && !isSearchOpen) return;
+
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (isViewMenuOpen && viewMenuRef.current && !viewMenuRef.current.contains(target)) {
+        setIsViewMenuOpen(false);
+      }
+      if (isMoreMenuOpen && moreMenuRef.current && !moreMenuRef.current.contains(target)) {
+        setIsMoreMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isSearchOpen) {
+          setIsSearchOpen(false);
+          setSearchQuery('');
+        }
+        setIsViewMenuOpen(false);
+        setIsMoreMenuOpen(false);
+      }
+    };
+
+    window.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isViewMenuOpen, isMoreMenuOpen, isSearchOpen]);
+
   const filteredMembers = searchQuery.trim()
     ? members.filter((m) =>
         `${m.firstName} ${m.lastName} ${m.maidenName || ''} ${m.nickname || ''}`
@@ -83,7 +119,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
         </div>
 
         {/* View & Auto-Align Dropdown Button */}
-        <div className="relative pointer-events-auto">
+        <div ref={viewMenuRef} className="relative pointer-events-auto">
           <button
             onClick={() => {
               setIsViewMenuOpen(!isViewMenuOpen);
@@ -199,7 +235,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
           <div className="w-[1px] h-7 bg-black/15 mx-0.5 sm:mx-1" />
 
           {/* 4. More Options Dock Icon */}
-          <div className="relative group flex flex-col items-center">
+          <div ref={moreMenuRef} className="relative group flex flex-col items-center">
             {/* macOS Tooltip */}
             <div className="absolute -top-9 px-2.5 py-1 rounded-lg bg-[#1c1917]/85 backdrop-blur-md text-white text-[11px] font-medium shadow-md pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap font-['Raleway']">
               Settings & Backup
@@ -247,10 +283,8 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
                 <div className="my-1 border-t border-[oklch(92%_0.01_80)]" />
                 <button
                   onClick={() => {
-                    if (window.confirm('Reset family tree to default sample data? Your changes will be replaced.')) {
-                      onReset();
-                    }
                     setIsMoreMenuOpen(false);
+                    onReset();
                   }}
                   className="w-full text-left px-3 py-2.5 rounded-xl text-xs sm:text-sm flex items-center gap-2.5 hover:bg-rose-50 text-[oklch(55%_0.18_28)] transition-colors font-medium active:scale-95"
                 >
@@ -266,78 +300,92 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       {/* ======================================================== */}
       {/* 3. SEARCH SHEET / MODAL (Instant Mobile Finder)          */}
       {/* ======================================================== */}
-      {isSearchOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center p-3 sm:p-6 select-none font-['Raleway']">
-          <div
-            onClick={() => {
-              setIsSearchOpen(false);
-              setSearchQuery('');
-            }}
-            className="fixed inset-0 bg-black/40 backdrop-blur-xs"
-          />
+      <AnimatePresence>
+        {isSearchOpen && (
+          <motion.div
+            key="toolbar-search-modal"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-start justify-center p-3 sm:p-6 select-none font-['Raleway']"
+          >
+            <div
+              onClick={() => {
+                setIsSearchOpen(false);
+                setSearchQuery('');
+              }}
+              className="fixed inset-0 bg-black/40 backdrop-blur-xs"
+            />
 
-          <div className="relative w-full max-w-md bg-white rounded-3xl border border-[oklch(88%_0.015_80)] shadow-[0_20px_50px_rgba(0,0,0,0.2)] overflow-hidden z-10 flex flex-col mt-4 sm:mt-12 animate-in fade-in zoom-in-95 duration-150">
-            <div className="p-3 sm:p-4 border-b border-[oklch(90%_0.015_80)] flex items-center gap-3">
-              <Search className="w-5 h-5 text-[oklch(74%_0.17_68)] shrink-0" />
-              <input
-                type="text"
-                autoFocus
-                placeholder="Search by name, maiden name..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-transparent text-base text-[oklch(22%_0.03_55)] placeholder-[oklch(62%_0.02_55)] focus:outline-none"
-              />
-              <button
-                onClick={() => {
-                  setIsSearchOpen(false);
-                  setSearchQuery('');
-                }}
-                className="p-1.5 rounded-xl text-[oklch(50%_0.02_55)] hover:bg-[oklch(96%_0.01_80)] active:scale-95"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: -8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: -8 }}
+              transition={{ duration: 0.15 }}
+              className="relative w-full max-w-md bg-white rounded-3xl border border-[oklch(88%_0.015_80)] shadow-[0_20px_50px_rgba(0,0,0,0.2)] overflow-hidden z-10 flex flex-col mt-4 sm:mt-12"
+            >
+              <div className="p-3 sm:p-4 border-b border-[oklch(90%_0.015_80)] flex items-center gap-3">
+                <Search className="w-5 h-5 text-[oklch(74%_0.17_68)] shrink-0" />
+                <input
+                  type="text"
+                  autoFocus
+                  placeholder="Search by name, maiden name..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full bg-transparent text-base text-[oklch(22%_0.03_55)] placeholder-[oklch(62%_0.02_55)] focus:outline-none"
+                />
+                <button
+                  onClick={() => {
+                    setIsSearchOpen(false);
+                    setSearchQuery('');
+                  }}
+                  className="p-1.5 rounded-xl text-[oklch(50%_0.02_55)] hover:bg-[oklch(96%_0.01_80)] active:scale-95"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
 
-            <div className="max-h-72 overflow-y-auto p-2">
-              {searchQuery.trim() === '' ? (
-                <div className="p-6 text-center text-xs text-[oklch(55%_0.02_60)]">
-                  Type a name to quickly locate anyone in the family tree.
-                </div>
-              ) : filteredMembers.length === 0 ? (
-                <div className="p-6 text-center text-xs text-[oklch(55%_0.02_60)]">
-                  No family members found for "{searchQuery}".
-                </div>
-              ) : (
-                filteredMembers.map((member) => (
-                  <button
-                    key={member.id}
-                    onClick={() => {
-                      onSelectMember(member);
-                      setIsSearchOpen(false);
-                      setSearchQuery('');
-                    }}
-                    className="w-full text-left px-3.5 py-2.5 rounded-2xl text-sm flex items-center justify-between hover:bg-[oklch(96%_0.015_80)] active:bg-[oklch(93%_0.02_80)] transition-colors"
-                  >
-                    <div>
-                      <span className="font-semibold text-[oklch(24%_0.03_55)] block">
-                        {member.firstName} {member.lastName}
-                      </span>
-                      {member.maidenName && (
-                        <span className="text-[11px] text-[oklch(55%_0.025_55)] italic">
-                          née {member.maidenName}
+              <div className="max-h-72 overflow-y-auto p-2">
+                {searchQuery.trim() === '' ? (
+                  <div className="p-6 text-center text-xs text-[oklch(55%_0.02_60)]">
+                    Type a name to quickly locate anyone in the family tree.
+                  </div>
+                ) : filteredMembers.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-[oklch(55%_0.02_60)]">
+                    No family members found for "{searchQuery}".
+                  </div>
+                ) : (
+                  filteredMembers.map((member) => (
+                    <button
+                      key={member.id}
+                      onClick={() => {
+                        onSelectMember(member);
+                        setIsSearchOpen(false);
+                        setSearchQuery('');
+                      }}
+                      className="w-full text-left px-3.5 py-2.5 rounded-2xl text-sm flex items-center justify-between hover:bg-[oklch(96%_0.015_80)] active:bg-[oklch(93%_0.02_80)] transition-colors"
+                    >
+                      <div>
+                        <span className="font-semibold text-[oklch(24%_0.03_55)] block">
+                          {member.firstName} {member.lastName}
                         </span>
-                      )}
-                    </div>
-                    <span className="text-xs px-2 py-0.5 rounded-md bg-[oklch(96%_0.01_80)] text-[oklch(50%_0.02_55)] font-medium">
-                      {member.isLiving ? 'Living' : 'Deceased'}
-                    </span>
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+                        {member.maidenName && (
+                          <span className="text-[11px] text-[oklch(55%_0.025_55)] italic">
+                            née {member.maidenName}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-xs px-2 py-0.5 rounded-md bg-[oklch(96%_0.01_80)] text-[oklch(50%_0.02_55)] font-medium">
+                        {member.isLiving ? 'Living' : 'Deceased'}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </>
   );
 };

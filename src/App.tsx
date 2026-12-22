@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -24,6 +24,9 @@ import { EditRelationshipModal } from './components/profile/EditRelationshipModa
 import { AddMemoryModal } from './components/memories/AddMemoryModal';
 import { MemoryLightbox } from './components/memories/MemoryLightbox';
 import { MemoriesFeedModal } from './components/memories/MemoriesFeedModal';
+import { ConfirmDialog } from './components/ui/ConfirmDialog';
+import { Toast, type ToastMessage } from './components/ui/Toast';
+import { ImportBackupModal } from './components/ui/ImportBackupModal';
 
 const EMPTY_MEMBERS: FamilyMember[] = [];
 const EMPTY_RELATIONSHIPS: Relationship[] = [];
@@ -55,6 +58,27 @@ function KinoraApp() {
   const [activeLightboxMemoryId, setActiveLightboxMemoryId] = useState<string | null>(null);
   const [isMoving, setIsMoving] = useState(false);
   const [layoutVersion, setLayoutVersion] = useState(0);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isDraggingBackup, setIsDraggingBackup] = useState(false);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    variant: 'danger' | 'primary';
+    onConfirm: () => Promise<void> | void;
+  } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = useCallback((type: ToastMessage['type'], message: string) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    setToast({ id: Date.now(), type, message });
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+    }, 3600);
+  }, []);
 
   // 3. Initialize DB on startup
   useEffect(() => {
@@ -241,13 +265,26 @@ function KinoraApp() {
     setTimeout(() => fitView({ duration: 600 }), 150);
   };
 
-  // Delete Member
-  const handleDeleteMember = async (memberId: string) => {
-    await deleteMemberCascade(memberId);
-    if (selectedMemberId === memberId) {
-      setSelectedMemberId(null);
-    }
-    setTimeout(() => fitView({ duration: 500 }), 100);
+  // Delete Member (with in-app confirmation dialog)
+  const handleRequestDeleteMember = (memberId: string) => {
+    const target = members.find((m) => m.id === memberId);
+    const fullName = target ? `${target.firstName} ${target.lastName}` : 'this member';
+
+    setConfirmDialog({
+      title: 'Remove Family Member',
+      message: `Are you sure you want to remove ${fullName} from the family tree? Their relationships and photo tags will also be cleaned up.`,
+      confirmLabel: 'Remove Member',
+      variant: 'danger',
+      onConfirm: async () => {
+        setConfirmDialog(null);
+        await deleteMemberCascade(memberId);
+        if (selectedMemberId === memberId) {
+          setSelectedMemberId(null);
+        }
+        showToast('info', `${fullName} was removed from the family tree.`);
+        setTimeout(() => fitView({ duration: 500 }), 100);
+      },
+    });
   };
 
   // Update Relationship Metadata
@@ -309,35 +346,49 @@ function KinoraApp() {
     a.download = `Kinora-Family-Tree-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
+    showToast('success', 'Family tree backup exported.');
   };
 
-  // JSON Import
-  const handleImport = () => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.json,application/json';
-    input.onchange = async (e: any) => {
-      const file = e.target.files?.[0];
-      if (file) {
-        const text = await file.text();
-        const res = await importDatabaseFromJson(text);
-        if (res.success) {
-          alert('Family tree imported successfully!');
-          setTimeout(() => fitView({ duration: 600 }), 200);
-        } else {
-          alert(`Import failed: ${res.error}`);
-        }
-      }
-    };
-    input.click();
+  // JSON Import (supports file picker and drag-and-drop)
+  const handleImportFile = async (file: File): Promise<{ success: boolean; error?: string }> => {
+    const isJsonFile =
+      file.type === 'application/json' || file.name.toLowerCase().endsWith('.json');
+    if (!isJsonFile) {
+      const error = 'Please drop or choose a valid .json backup file.';
+      showToast('error', error);
+      return { success: false, error };
+    }
+
+    const text = await file.text();
+    const res = await importDatabaseFromJson(text);
+    if (res.success) {
+      setSelectedMemberId(null);
+      setActiveLightboxMemoryId(null);
+      showToast('success', 'Family tree imported successfully!');
+      setTimeout(() => fitView({ duration: 600 }), 200);
+    } else {
+      showToast('error', `Import failed: ${res.error}`);
+    }
+    return res;
   };
 
-  // Reset to default
-  const handleReset = async () => {
-    await resetDatabaseToDefault();
-    setSelectedMemberId(null);
-    setActiveLightboxMemoryId(null);
-    setTimeout(() => fitView({ duration: 600 }), 200);
+  // Reset to default (with in-app confirmation dialog)
+  const handleRequestReset = () => {
+    setConfirmDialog({
+      title: 'Reset to Sample Tree',
+      message:
+        'Reset your family tree back to the default sample data? Any current local changes will be replaced.',
+      confirmLabel: 'Reset Tree',
+      variant: 'danger',
+      onConfirm: async () => {
+        setConfirmDialog(null);
+        await resetDatabaseToDefault();
+        setSelectedMemberId(null);
+        setActiveLightboxMemoryId(null);
+        showToast('info', 'Family tree reset to sample data.');
+        setTimeout(() => fitView({ duration: 600 }), 200);
+      },
+    });
   };
 
   // Lightbox Navigation
@@ -352,7 +403,45 @@ function KinoraApp() {
   };
 
   return (
-    <div className="w-screen h-screen relative overflow-hidden font-sans">
+    <div
+      className="w-screen h-screen relative overflow-hidden font-sans"
+      onDragOver={(e) => {
+        if (!isAddMemoryOpen && !isImportModalOpen && e.dataTransfer.types.includes('Files')) {
+          e.preventDefault();
+          setIsDraggingBackup(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) {
+          setIsDraggingBackup(false);
+        }
+      }}
+      onDrop={(e) => {
+        if (isAddMemoryOpen || isImportModalOpen) return;
+        const file = e.dataTransfer.files?.[0];
+        if (!file) return;
+        e.preventDefault();
+        setIsDraggingBackup(false);
+        void handleImportFile(file);
+      }}
+    >
+      {/* Top Toast Notification */}
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
+
+      {/* Global Drag-and-Drop JSON Restore Overlay */}
+      {isDraggingBackup && (
+        <div className="fixed inset-0 z-[110] bg-[oklch(98%_0.01_85)]/85 backdrop-blur-md flex items-center justify-center p-6 pointer-events-none">
+          <div className="max-w-sm w-full p-8 rounded-3xl border-2 border-dashed border-[oklch(65%_0.14_150)] bg-white/90 shadow-xl text-center">
+            <p className="font-['Lobster_Two'] text-2xl font-bold text-[oklch(22%_0.03_55)]">
+              Drop JSON Backup to Restore
+            </p>
+            <p className="text-xs text-[oklch(50%_0.02_55)] mt-1 font-['Raleway']">
+              Release your Kinora `.json` file to import the family tree
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Top and Bottom Floating Toolbars */}
       <CanvasToolbar
         members={members}
@@ -367,8 +456,8 @@ function KinoraApp() {
         onOpenMemoriesFeed={() => setIsMemoriesFeedOpen(true)}
         onSelectMember={handleSelectMember}
         onExport={handleExport}
-        onImport={handleImport}
-        onReset={handleReset}
+        onImport={() => setIsImportModalOpen(true)}
+        onReset={handleRequestReset}
       />
 
       {/* Interactive Family Tree Playground Canvas */}
@@ -396,7 +485,7 @@ function KinoraApp() {
           setEditingMember(m);
           setIsMemberFormOpen(true);
         }}
-        onDelete={handleDeleteMember}
+        onDelete={handleRequestDeleteMember}
         onAddRelative={handleOpenQuickAdd}
         onEditRelationship={(relation, relatedMember) =>
           setEditingRelationship({ relation, relatedMember })
@@ -495,6 +584,26 @@ function KinoraApp() {
           setIsAddMemoryOpen(true);
         }}
         onDelete={handleDeleteMemory}
+      />
+
+      {/* Drag-and-Drop / File Picker Backup Import Modal */}
+      <ImportBackupModal
+        isOpen={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+        onImportFile={handleImportFile}
+      />
+
+      {/* In-App Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={Boolean(confirmDialog)}
+        title={confirmDialog?.title || ''}
+        message={confirmDialog?.message || ''}
+        confirmLabel={confirmDialog?.confirmLabel}
+        variant={confirmDialog?.variant}
+        onConfirm={() => {
+          void confirmDialog?.onConfirm();
+        }}
+        onCancel={() => setConfirmDialog(null)}
       />
     </div>
   );

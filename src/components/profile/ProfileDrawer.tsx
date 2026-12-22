@@ -307,15 +307,7 @@ const ProfileDrawerContent: React.FC<ProfileDrawerContentProps> = ({
                 <Edit3 className="w-4 h-4" />
               </button>
               <button
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      `Are you sure you want to remove ${member.firstName} from the family tree?`
-                    )
-                  ) {
-                    onDelete(member.id);
-                  }
-                }}
+                onClick={() => onDelete(member.id)}
                 className="p-2 rounded-xl text-[oklch(55%_0.16_28)] hover:bg-rose-50 transition-colors active:scale-95"
                 title="Delete Member"
               >

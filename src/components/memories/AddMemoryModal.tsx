@@ -55,10 +55,12 @@ const AddMemoryModalContent: React.FC<Omit<AddMemoryModalProps, 'isOpen'>> = ({
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleFileProcess = async (file: File) => {
+    setErrorMessage(null);
     if (!file.type.startsWith('image/')) {
-      alert('Please select an image file (.jpg, .png, .webp).');
+      setErrorMessage('Please select an image file (.jpg, .png, .webp).');
       return;
     }
     try {
@@ -70,6 +72,7 @@ const AddMemoryModalContent: React.FC<Omit<AddMemoryModalProps, 'isOpen'>> = ({
       }
     } catch (err) {
       console.error('Failed to compress memory photo', err);
+      setErrorMessage('Could not process that image. Please try another photo.');
     }
   };
 
@@ -89,8 +92,9 @@ const AddMemoryModalContent: React.FC<Omit<AddMemoryModalProps, 'isOpen'>> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMessage(null);
     if (!imageUrl) {
-      alert('Please upload a photo for this memory.');
+      setErrorMessage('Please upload a photo for this memory.');
       return;
     }
     if (!title.trim()) return;
@@ -312,6 +316,12 @@ const AddMemoryModalContent: React.FC<Omit<AddMemoryModalProps, 'isOpen'>> = ({
                 })}
               </div>
             </div>
+
+            {errorMessage && (
+              <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+                {errorMessage}
+              </div>
+            )}
 
             {/* Actions */}
             <div className="pt-3 flex items-center justify-end gap-3 border-t border-[oklch(90%_0.015_80)]">
