@@ -16,6 +16,7 @@ import {
 import { FamilyMember } from '../../types/member';
 import { Relationship } from '../../types/relationship';
 import { Memory } from '../../types/memory';
+import { formatMemberAge } from '../../utils/dateUtils';
 
 interface ProfileDrawerProps {
   member: FamilyMember | null;
@@ -92,6 +93,7 @@ const ProfileDrawerContent: React.FC<ProfileDrawerContentProps> = ({
   onOpenMemoryLightbox,
 }) => {
   const [confirmUnlinkId, setConfirmUnlinkId] = useState<string | null>(null);
+  const [referenceDate] = useState<Date>(() => new Date());
 
   // Filter memories tagged with this member
   const memberMemories = memories.filter((m) =>
@@ -247,25 +249,12 @@ const ProfileDrawerContent: React.FC<ProfileDrawerContentProps> = ({
     );
   };
 
-  // Calculate age
-  const calculateAge = () => {
-    if (!member.birthDate) return null;
-    const birthYear = parseInt(member.birthDate.slice(0, 4), 10);
-    if (isNaN(birthYear)) return null;
-
-    if (member.isLiving) {
-      const currentYear = new Date().getFullYear();
-      return `${currentYear - birthYear} years old`;
-    } else if (member.deathDate) {
-      const deathYear = parseInt(member.deathDate.slice(0, 4), 10);
-      if (!isNaN(deathYear)) {
-        return `Passed at age ${deathYear - birthYear}`;
-      }
-    }
-    return null;
-  };
-
-  const ageText = calculateAge();
+  const ageText = formatMemberAge(
+    member.birthDate,
+    member.deathDate,
+    member.isLiving,
+    referenceDate
+  );
 
   const handleClose = () => {
     setConfirmUnlinkId(null);
@@ -561,10 +550,18 @@ const ProfileDrawerContent: React.FC<ProfileDrawerContentProps> = ({
                       className="group cursor-pointer relative aspect-[4/3] rounded-2xl overflow-hidden shadow-xs hover:shadow-md transition-all ring-1 ring-black/5 bg-black/5"
                     >
                       <img
-                        src={mem.imageUrl}
+                        src={mem.thumbnailUrl || mem.imageUrl}
                         alt={mem.title}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
+                      {mem.isFavorite && (
+                        <span
+                          title="Favorite memory"
+                          className="absolute top-2 left-2 w-5 h-5 rounded-full bg-rose-500/85 text-white flex items-center justify-center shadow-xs backdrop-blur-xs"
+                        >
+                          <Heart className="w-2.5 h-2.5 fill-white" />
+                        </span>
+                      )}
                       {mem.dateTaken && (
                         <span className="absolute top-2 right-2 text-[9px] font-semibold bg-black/40 text-white/95 px-2 py-0.5 rounded-full backdrop-blur-md border border-white/10">
                           {mem.dateTaken}

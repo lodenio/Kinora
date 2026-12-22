@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Upload, Camera, Check } from 'lucide-react';
 import type { FamilyMember } from '../../types/member';
 import type { Memory } from '../../types/memory';
-import { compressImage } from '../../utils/imageCompression';
+import { compressMemoryPhoto } from '../../utils/imageCompression';
 
 interface AddMemoryModalProps {
   isOpen: boolean;
@@ -48,6 +48,7 @@ const AddMemoryModalContent: React.FC<Omit<AddMemoryModalProps, 'isOpen'>> = ({
   const [title, setTitle] = useState(initialData?.title || '');
   const [caption, setCaption] = useState(initialData?.caption || '');
   const [imageUrl, setImageUrl] = useState(initialData?.imageUrl || '');
+  const [thumbnailUrl, setThumbnailUrl] = useState(initialData?.thumbnailUrl || '');
   const [dateTaken, setDateTaken] = useState(initialData?.dateTaken || '');
   const [location, setLocation] = useState(initialData?.location || '');
   const [taggedMemberIds, setTaggedMemberIds] = useState<string[]>(
@@ -64,8 +65,9 @@ const AddMemoryModalContent: React.FC<Omit<AddMemoryModalProps, 'isOpen'>> = ({
       return;
     }
     try {
-      const compressed = await compressImage(file, 1400, 1400, 0.85);
-      setImageUrl(compressed);
+      const compressed = await compressMemoryPhoto(file);
+      setImageUrl(compressed.imageUrl);
+      setThumbnailUrl(compressed.thumbnailUrl);
       if (!title) {
         const cleanName = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
         setTitle(cleanName);
@@ -105,6 +107,7 @@ const AddMemoryModalContent: React.FC<Omit<AddMemoryModalProps, 'isOpen'>> = ({
         title: title.trim(),
         caption: caption.trim() || undefined,
         imageUrl,
+        thumbnailUrl: thumbnailUrl || undefined,
         dateTaken: dateTaken.trim() || undefined,
         location: location.trim() || undefined,
         taggedMemberIds,
@@ -189,7 +192,10 @@ const AddMemoryModalContent: React.FC<Omit<AddMemoryModalProps, 'isOpen'>> = ({
                     </label>
                     <button
                       type="button"
-                      onClick={() => setImageUrl('')}
+                      onClick={() => {
+                        setImageUrl('');
+                        setThumbnailUrl('');
+                      }}
                       className="px-3.5 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-semibold shadow-md hover:bg-rose-700 active:scale-95"
                     >
                       Remove

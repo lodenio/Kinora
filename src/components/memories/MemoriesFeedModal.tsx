@@ -208,7 +208,7 @@ export const MemoriesFeedModal: React.FC<MemoriesFeedModalProps> = ({
                     >
                       {/* Full-bleed Photo */}
                       <img
-                        src={mem.imageUrl}
+                        src={mem.thumbnailUrl || mem.imageUrl}
                         alt={mem.title}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
