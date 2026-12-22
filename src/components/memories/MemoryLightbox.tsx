@@ -39,6 +39,43 @@ export const MemoryLightbox: React.FC<MemoryLightboxProps> = ({
   onEdit,
   onDelete,
 }) => {
+  return (
+    <AnimatePresence>
+      {memory && (
+        <MemoryLightboxContent
+          key="memory-lightbox-root"
+          memory={memory}
+          memoriesList={memoriesList}
+          allMembers={allMembers}
+          disableShortcuts={disableShortcuts}
+          onClose={onClose}
+          onSelectMember={onSelectMember}
+          onNavigate={onNavigate}
+          onToggleFavorite={onToggleFavorite}
+          onEdit={onEdit}
+          onDelete={onDelete}
+        />
+      )}
+    </AnimatePresence>
+  );
+};
+
+interface MemoryLightboxContentProps extends Omit<MemoryLightboxProps, 'memory'> {
+  memory: Memory;
+}
+
+const MemoryLightboxContent: React.FC<MemoryLightboxContentProps> = ({
+  memory,
+  memoriesList,
+  allMembers,
+  disableShortcuts = false,
+  onClose,
+  onSelectMember,
+  onNavigate,
+  onToggleFavorite,
+  onEdit,
+  onDelete,
+}) => {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -66,8 +103,6 @@ export const MemoryLightbox: React.FC<MemoryLightboxProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [disableShortcuts, onClose, onNavigate]);
 
-  if (!memory) return null;
-
   const taggedMembers = memory.taggedMemberIds
     .map((id) => allMembers.find((m) => m.id === id))
     .filter(Boolean) as FamilyMember[];
@@ -77,17 +112,17 @@ export const MemoryLightbox: React.FC<MemoryLightboxProps> = ({
   const hasNext = currentIndex < memoriesList.length - 1;
 
   return (
-    <AnimatePresence>
-      {/* Lightbox container at z-[100] to always float directly on top of all modals & drawers */}
-      <div className="fixed inset-0 z-[100] flex items-center justify-center select-none p-2 sm:p-4">
-        {/* Dark Frosted Backdrop */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-          className="fixed inset-0 bg-black/92 backdrop-blur-2xl"
-        />
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-[100] flex items-center justify-center select-none p-2 sm:p-4"
+    >
+      {/* Dark Frosted Backdrop */}
+      <div
+        onClick={onClose}
+        className="fixed inset-0 bg-black/92 backdrop-blur-2xl"
+      />
 
         {/* Top Floating Action & Close Bar */}
         <div className="absolute top-3 right-3 sm:top-5 sm:right-5 z-[110] flex items-center gap-2">
@@ -268,7 +303,6 @@ export const MemoryLightbox: React.FC<MemoryLightboxProps> = ({
             )}
           </div>
         </motion.div>
-      </div>
-    </AnimatePresence>
+    </motion.div>
   );
 };

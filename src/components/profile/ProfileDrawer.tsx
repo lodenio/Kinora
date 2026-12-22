@@ -48,9 +48,50 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
   onSelectMember,
   onOpenMemoryLightbox,
 }) => {
-  const [confirmUnlinkId, setConfirmUnlinkId] = useState<string | null>(null);
+  return (
+    <AnimatePresence>
+      {member && (
+        <ProfileDrawerContent
+          key="profile-drawer-root"
+          member={member}
+          allMembers={allMembers}
+          relationships={relationships}
+          memories={memories}
+          onClose={onClose}
+          onEdit={onEdit}
+          onDelete={onDelete}
+          onAddRelative={onAddRelative}
+          onEditRelationship={onEditRelationship}
+          onUnlinkRelationship={onUnlinkRelationship}
+          onAddMemory={onAddMemory}
+          onSelectMember={onSelectMember}
+          onOpenMemoryLightbox={onOpenMemoryLightbox}
+        />
+      )}
+    </AnimatePresence>
+  );
+};
 
-  if (!member) return null;
+interface ProfileDrawerContentProps extends Omit<ProfileDrawerProps, 'member'> {
+  member: FamilyMember;
+}
+
+const ProfileDrawerContent: React.FC<ProfileDrawerContentProps> = ({
+  member,
+  allMembers,
+  relationships,
+  memories,
+  onClose,
+  onEdit,
+  onDelete,
+  onAddRelative,
+  onEditRelationship,
+  onUnlinkRelationship,
+  onAddMemory,
+  onSelectMember,
+  onOpenMemoryLightbox,
+}) => {
+  const [confirmUnlinkId, setConfirmUnlinkId] = useState<string | null>(null);
 
   // Filter memories tagged with this member
   const memberMemories = memories.filter((m) =>
@@ -232,16 +273,17 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
   };
 
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-40 pointer-events-none flex justify-end">
-        {/* Backdrop for mobile */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={handleClose}
-          className="fixed inset-0 bg-black/20 backdrop-blur-xs pointer-events-auto md:hidden"
-        />
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-40 pointer-events-none flex justify-end"
+    >
+      {/* Backdrop for mobile */}
+      <div
+        onClick={handleClose}
+        className="fixed inset-0 bg-black/20 backdrop-blur-xs pointer-events-auto md:hidden"
+      />
 
         {/* Sliding Sheet */}
         <motion.div
@@ -553,7 +595,6 @@ export const ProfileDrawer: React.FC<ProfileDrawerProps> = ({
             </div>
           </div>
         </motion.div>
-      </div>
-    </AnimatePresence>
+    </motion.div>
   );
 };

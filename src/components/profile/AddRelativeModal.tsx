@@ -32,31 +32,43 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
   relationships,
   onAddRelative,
 }) => {
+  return (
+    <AnimatePresence>
+      {isOpen && targetMember && (
+        <AddRelativeModalContent
+          key={targetMember.id}
+          onClose={onClose}
+          targetMember={targetMember}
+          existingMembers={existingMembers}
+          relationships={relationships}
+          onAddRelative={onAddRelative}
+        />
+      )}
+    </AnimatePresence>
+  );
+};
+
+interface AddRelativeModalContentProps extends Omit<AddRelativeModalProps, 'isOpen' | 'targetMember'> {
+  targetMember: FamilyMember;
+}
+
+const AddRelativeModalContent: React.FC<AddRelativeModalContentProps> = ({
+  onClose,
+  targetMember,
+  existingMembers,
+  relationships,
+  onAddRelative,
+}) => {
   const [category, setCategory] = useState<RelativeCategory>('child');
   const [mode, setMode] = useState<'new' | 'existing'>('new');
   const [existingSelectedId, setExistingSelectedId] = useState<string>('');
 
   const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
+  const [lastName, setLastName] = useState(targetMember.lastName);
   const [gender, setGender] = useState<Gender>('female');
   const [birthDate, setBirthDate] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  React.useEffect(() => {
-    if (targetMember) {
-      setLastName(targetMember.lastName);
-      setFirstName('');
-      setBirthDate('');
-      setCategory('child');
-      setGender('female');
-      setMode('new');
-      setExistingSelectedId('');
-      setErrorMessage(null);
-    }
-  }, [targetMember, isOpen]);
-
-  if (!isOpen || !targetMember) return null;
 
   const candidateMembers = existingMembers
     .filter((m) => m.id !== targetMember.id)
@@ -107,16 +119,17 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
   };
 
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
-        {/* Backdrop */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-          className="fixed inset-0 bg-black/40 backdrop-blur-xs"
-        />
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4"
+    >
+      {/* Backdrop */}
+      <div
+        onClick={onClose}
+        className="fixed inset-0 bg-black/40 backdrop-blur-xs"
+      />
 
         {/* Modal Window */}
         <motion.div
@@ -333,7 +346,6 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
             </div>
           </form>
         </motion.div>
-      </div>
-    </AnimatePresence>
+    </motion.div>
   );
 };

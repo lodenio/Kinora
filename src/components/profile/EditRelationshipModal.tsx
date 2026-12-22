@@ -32,13 +32,45 @@ export const EditRelationshipModal: React.FC<EditRelationshipModalProps> = ({
   onSave,
   onDelete,
 }) => {
-  const [startDate, setStartDate] = useState(relationship?.startDate || '');
-  const [endDate, setEndDate] = useState(relationship?.endDate || '');
-  const [notes, setNotes] = useState(relationship?.notes || '');
+  return (
+    <AnimatePresence>
+      {isOpen && relationship && memberA && memberB && (
+        <EditRelationshipModalContent
+          key={relationship.id}
+          relationship={relationship}
+          memberA={memberA}
+          memberB={memberB}
+          onClose={onClose}
+          onSave={onSave}
+          onDelete={onDelete}
+        />
+      )}
+    </AnimatePresence>
+  );
+};
+
+interface EditRelationshipModalContentProps {
+  relationship: Relationship;
+  memberA: FamilyMember;
+  memberB: FamilyMember;
+  onClose: () => void;
+  onSave: EditRelationshipModalProps['onSave'];
+  onDelete: EditRelationshipModalProps['onDelete'];
+}
+
+const EditRelationshipModalContent: React.FC<EditRelationshipModalContentProps> = ({
+  relationship,
+  memberA,
+  memberB,
+  onClose,
+  onSave,
+  onDelete,
+}) => {
+  const [startDate, setStartDate] = useState(relationship.startDate || '');
+  const [endDate, setEndDate] = useState(relationship.endDate || '');
+  const [notes, setNotes] = useState(relationship.notes || '');
   const [confirmUnlink, setConfirmUnlink] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  if (!isOpen || !relationship || !memberA || !memberB) return null;
 
   const isSpouse = relationship.type === 'spouse';
 
@@ -72,15 +104,16 @@ export const EditRelationshipModal: React.FC<EditRelationshipModalProps> = ({
   };
 
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-          className="fixed inset-0 bg-black/40 backdrop-blur-xs"
-        />
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4"
+    >
+      <div
+        onClick={onClose}
+        className="fixed inset-0 bg-black/40 backdrop-blur-xs"
+      />
 
         <motion.div
           initial={{ opacity: 0, scale: 0.95, y: 15 }}
@@ -197,7 +230,6 @@ export const EditRelationshipModal: React.FC<EditRelationshipModalProps> = ({
             </div>
           </form>
         </motion.div>
-      </div>
-    </AnimatePresence>
+    </motion.div>
   );
 };

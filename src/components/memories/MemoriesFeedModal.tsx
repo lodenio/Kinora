@@ -27,8 +27,6 @@ export const MemoriesFeedModal: React.FC<MemoriesFeedModalProps> = ({
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
-  if (!isOpen) return null;
-
   const filteredMemories = memories.filter((mem) => {
     if (favoritesOnly && !mem.isFavorite) {
       return false;
@@ -48,15 +46,19 @@ export const MemoriesFeedModal: React.FC<MemoriesFeedModalProps> = ({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 select-none">
-        {/* Backdrop */}
+      {isOpen && (
         <motion.div
+          key="memories-feed-modal"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          onClick={onClose}
-          className="fixed inset-0 bg-black/50 backdrop-blur-md"
-        />
+          className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 select-none"
+        >
+          {/* Backdrop */}
+          <div
+            onClick={onClose}
+            className="fixed inset-0 bg-black/50 backdrop-blur-md"
+          />
 
         {/* Modal Window */}
         <motion.div
@@ -270,7 +272,8 @@ export const MemoriesFeedModal: React.FC<MemoriesFeedModalProps> = ({
             )}
           </div>
         </motion.div>
-      </div>
+        </motion.div>
+      )}
     </AnimatePresence>
   );
 };

@@ -17,6 +17,25 @@ export const MemberFormModal: React.FC<MemberFormModalProps> = ({
   onSave,
   initialData,
 }) => {
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <MemberFormModalContent
+          key={initialData?.id || 'new-member'}
+          onClose={onClose}
+          onSave={onSave}
+          initialData={initialData}
+        />
+      )}
+    </AnimatePresence>
+  );
+};
+
+const MemberFormModalContent: React.FC<Omit<MemberFormModalProps, 'isOpen'>> = ({
+  onClose,
+  onSave,
+  initialData,
+}) => {
   const [firstName, setFirstName] = useState(initialData?.firstName || '');
   const [lastName, setLastName] = useState(initialData?.lastName || '');
   const [maidenName, setMaidenName] = useState(initialData?.maidenName || '');
@@ -31,38 +50,6 @@ export const MemberFormModal: React.FC<MemberFormModalProps> = ({
   const [bio, setBio] = useState(initialData?.bio || '');
   const [avatarUrl, setAvatarUrl] = useState(initialData?.avatarUrl || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  React.useEffect(() => {
-    if (initialData) {
-      setFirstName(initialData.firstName);
-      setLastName(initialData.lastName);
-      setMaidenName(initialData.maidenName || '');
-      setNickname(initialData.nickname || '');
-      setGender(initialData.gender);
-      setIsLiving(initialData.isLiving);
-      setBirthDate(initialData.birthDate || '');
-      setDeathDate(initialData.deathDate || '');
-      setBirthPlace(initialData.birthPlace || '');
-      setRestingPlace(initialData.restingPlace || '');
-      setOccupation(initialData.occupation || '');
-      setBio(initialData.bio || '');
-      setAvatarUrl(initialData.avatarUrl || '');
-    } else {
-      setFirstName('');
-      setLastName('');
-      setMaidenName('');
-      setNickname('');
-      setGender('female');
-      setIsLiving(true);
-      setBirthDate('');
-      setDeathDate('');
-      setBirthPlace('');
-      setRestingPlace('');
-      setOccupation('');
-      setBio('');
-      setAvatarUrl('');
-    }
-  }, [initialData, isOpen]);
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -103,19 +90,18 @@ export const MemberFormModal: React.FC<MemberFormModalProps> = ({
     }
   };
 
-  if (!isOpen) return null;
-
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
-        {/* Backdrop */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-          className="fixed inset-0 bg-black/40 backdrop-blur-xs"
-        />
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4"
+    >
+      {/* Backdrop */}
+      <div
+        onClick={onClose}
+        className="fixed inset-0 bg-black/40 backdrop-blur-xs"
+      />
 
         {/* Modal Window */}
         <motion.div
@@ -384,7 +370,6 @@ export const MemberFormModal: React.FC<MemberFormModalProps> = ({
             </div>
           </form>
         </motion.div>
-      </div>
-    </AnimatePresence>
+    </motion.div>
   );
 };

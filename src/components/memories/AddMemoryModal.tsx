@@ -22,6 +22,29 @@ export const AddMemoryModal: React.FC<AddMemoryModalProps> = ({
   initialData,
   onSaveMemory,
 }) => {
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <AddMemoryModalContent
+          key={`${initialData?.id || 'new'}-${initialMemberId || 'none'}`}
+          onClose={onClose}
+          allMembers={allMembers}
+          initialMemberId={initialMemberId}
+          initialData={initialData}
+          onSaveMemory={onSaveMemory}
+        />
+      )}
+    </AnimatePresence>
+  );
+};
+
+const AddMemoryModalContent: React.FC<Omit<AddMemoryModalProps, 'isOpen'>> = ({
+  onClose,
+  allMembers,
+  initialMemberId,
+  initialData,
+  onSaveMemory,
+}) => {
   const [title, setTitle] = useState(initialData?.title || '');
   const [caption, setCaption] = useState(initialData?.caption || '');
   const [imageUrl, setImageUrl] = useState(initialData?.imageUrl || '');
@@ -32,8 +55,6 @@ export const AddMemoryModal: React.FC<AddMemoryModalProps> = ({
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-
-  if (!isOpen) return null;
 
   const handleFileProcess = async (file: File) => {
     if (!file.type.startsWith('image/')) {
@@ -92,16 +113,17 @@ export const AddMemoryModal: React.FC<AddMemoryModalProps> = ({
   };
 
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[120] flex items-center justify-center p-2 sm:p-4">
-        {/* Backdrop */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-          className="fixed inset-0 bg-black/40 backdrop-blur-xs"
-        />
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-[120] flex items-center justify-center p-2 sm:p-4"
+    >
+      {/* Backdrop */}
+      <div
+        onClick={onClose}
+        className="fixed inset-0 bg-black/40 backdrop-blur-xs"
+      />
 
         {/* Modal Window */}
         <motion.div
@@ -310,7 +332,6 @@ export const AddMemoryModal: React.FC<AddMemoryModalProps> = ({
             </div>
           </form>
         </motion.div>
-      </div>
-    </AnimatePresence>
+    </motion.div>
   );
 };

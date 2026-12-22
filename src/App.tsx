@@ -437,7 +437,6 @@ function KinoraApp() {
 
       {/* Edit / Unlink Relationship Modal */}
       <EditRelationshipModal
-        key={editingRelationship?.relation.id || 'closed'}
         isOpen={Boolean(editingRelationship)}
         relationship={editingRelationship?.relation || null}
         memberA={selectedMember}
@@ -449,7 +448,6 @@ function KinoraApp() {
 
       {/* Add / Edit Memory Modal */}
       <AddMemoryModal
-        key={`${editingMemory?.id || 'new'}-${memoryInitialMemberId || 'none'}-${isAddMemoryOpen ? 'open' : 'closed'}`}
         isOpen={isAddMemoryOpen}
         onClose={() => {
           setIsAddMemoryOpen(false);
