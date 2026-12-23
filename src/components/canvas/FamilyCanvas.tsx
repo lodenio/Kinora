@@ -12,7 +12,6 @@ import {
 import '@xyflow/react/dist/style.css';
 import { MemberNode } from './MemberNode';
 import type { FamilyMember } from '../../types/member';
-import type { Relationship } from '../../types/relationship';
 import type { Memory } from '../../types/memory';
 
 const nodeTypes = {
@@ -23,8 +22,6 @@ interface FamilyCanvasProps {
   initialNodes: Node[];
   initialEdges: Edge[];
   layoutVersion: number;
-  members: FamilyMember[];
-  relationships: Relationship[];
   memories: Memory[];
   selectedMemberId: string | null;
   onSelectMember: (member: FamilyMember) => void;
@@ -36,8 +33,6 @@ export const FamilyCanvas: React.FC<FamilyCanvasProps> = ({
   initialNodes,
   initialEdges,
   layoutVersion,
-  members,
-  relationships,
   memories,
   selectedMemberId,
   onSelectMember,

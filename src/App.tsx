@@ -39,7 +39,7 @@ function KinoraApp() {
   const memories = useLiveQuery(() => db.memories.toArray(), [], EMPTY_MEMORIES);
 
   // React Flow controller hooks
-  const { zoomIn, zoomOut, fitView, setCenter } = useReactFlow();
+  const { fitView, setCenter } = useReactFlow();
 
   // 2. Local UI State
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
@@ -465,8 +465,6 @@ function KinoraApp() {
         initialNodes={nodes}
         initialEdges={edges}
         layoutVersion={layoutVersion}
-        members={members}
-        relationships={relationships}
         memories={memories}
         selectedMemberId={selectedMemberId}
         onSelectMember={handleSelectMember}

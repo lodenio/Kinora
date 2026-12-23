@@ -3,7 +3,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
   Calendar,
-  MapPin,
   Briefcase,
   Heart,
   UserPlus,
@@ -11,7 +10,6 @@ import {
   Trash2,
   Camera,
   Plus,
-  Sparkles,
 } from 'lucide-react';
 import { FamilyMember } from '../../types/member';
 import { Relationship } from '../../types/relationship';

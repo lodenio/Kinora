@@ -84,7 +84,7 @@ export const INITIAL_MEMBERS: FamilyMember[] = [
     isLiving: true,
     birthPlace: 'Dublin, Ireland',
     occupation: 'Cellist & Music Teacher',
-    bio: 'Eleanor performs with regional chamber ensembles and conducts the youth youth orchestra. She loves mountain hikes, acoustic sessions, and photography.',
+    bio: 'Eleanor performs with regional chamber ensembles and conducts the youth orchestra. She loves mountain hikes, acoustic sessions, and photography.',
     generation: 2,
     createdAt: Date.now() - 850000,
     updatedAt: Date.now() - 850000,
