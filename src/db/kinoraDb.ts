@@ -3,7 +3,27 @@ import { FamilyMember } from '../types/member';
 import { Relationship } from '../types/relationship';
 import { Memory } from '../types/memory';
 import { INITIAL_MEMBERS, INITIAL_RELATIONSHIPS, INITIAL_MEMORIES } from './seedData';
-import { validateKinoraBackup } from '../utils/backupValidation';
+import { validateKinoraBackup, type KinoraBackupPayload } from '../utils/backupValidation';
+
+const LOCAL_UPDATED_AT_KEY = 'kinora_local_updated_at';
+let suppressChangeTracking = false;
+
+function notifyLocalMutation(): void {
+  if (suppressChangeTracking || typeof localStorage === 'undefined') return;
+  localStorage.setItem(LOCAL_UPDATED_AT_KEY, String(Date.now()));
+}
+
+export function getLocalDataUpdatedAt(): number {
+  if (typeof localStorage === 'undefined') return 0;
+  const raw = localStorage.getItem(LOCAL_UPDATED_AT_KEY);
+  const parsed = raw ? Number(raw) : 0;
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+export function setLocalDataUpdatedAt(timestamp: number): void {
+  if (typeof localStorage === 'undefined') return;
+  localStorage.setItem(LOCAL_UPDATED_AT_KEY, String(timestamp));
+}
 
 class KinoraDatabase extends Dexie {
   members!: EntityTable<FamilyMember, 'id'>;
@@ -18,6 +38,19 @@ class KinoraDatabase extends Dexie {
       relationships: '&id, type, sourceId, targetId, [sourceId+targetId]',
       memories: '&id, title, *taggedMemberIds, dateTaken, isFavorite, createdAt',
     });
+
+    // Track user mutations automatically for cloud sync conflict detection
+    for (const table of [this.members, this.relationships, this.memories]) {
+      table.hook('creating', () => {
+        notifyLocalMutation();
+      });
+      table.hook('updating', () => {
+        notifyLocalMutation();
+      });
+      table.hook('deleting', () => {
+        notifyLocalMutation();
+      });
+    }
   }
 }
 
@@ -29,11 +62,16 @@ export const db = new KinoraDatabase();
 export async function initializeDatabase(): Promise<void> {
   const memberCount = await db.members.count();
   if (memberCount === 0) {
-    await db.transaction('rw', db.members, db.relationships, db.memories, async () => {
-      await db.members.bulkAdd(INITIAL_MEMBERS);
-      await db.relationships.bulkAdd(INITIAL_RELATIONSHIPS);
-      await db.memories.bulkAdd(INITIAL_MEMORIES);
-    });
+    suppressChangeTracking = true;
+    try {
+      await db.transaction('rw', db.members, db.relationships, db.memories, async () => {
+        await db.members.bulkAdd(INITIAL_MEMBERS);
+        await db.relationships.bulkAdd(INITIAL_RELATIONSHIPS);
+        await db.memories.bulkAdd(INITIAL_MEMORIES);
+      });
+    } finally {
+      suppressChangeTracking = false;
+    }
   }
 }
 
@@ -96,6 +134,36 @@ export async function exportDatabaseToJson(): Promise<string> {
   };
 
   return JSON.stringify(exportPayload, null, 2);
+}
+
+/**
+ * Replace IndexedDB contents from a validated sync payload without marking a new local edit.
+ */
+export async function replaceDatabaseFromSync(
+  data: KinoraBackupPayload['data'],
+  syncedTimestamp: number
+): Promise<void> {
+  suppressChangeTracking = true;
+  try {
+    await db.transaction('rw', db.members, db.relationships, db.memories, async () => {
+      await db.members.clear();
+      await db.relationships.clear();
+      await db.memories.clear();
+
+      if (data.members.length > 0) {
+        await db.members.bulkAdd(data.members);
+      }
+      if (data.relationships.length > 0) {
+        await db.relationships.bulkAdd(data.relationships);
+      }
+      if (data.memories.length > 0) {
+        await db.memories.bulkAdd(data.memories);
+      }
+    });
+    setLocalDataUpdatedAt(syncedTimestamp);
+  } finally {
+    suppressChangeTracking = false;
+  }
 }
 
 /**

@@ -27,6 +27,14 @@ import { MemoriesFeedModal } from './components/memories/MemoriesFeedModal';
 import { ConfirmDialog } from './components/ui/ConfirmDialog';
 import { Toast, type ToastMessage } from './components/ui/Toast';
 import { ImportBackupModal } from './components/ui/ImportBackupModal';
+import { GoogleDriveSyncModal } from './components/sync/GoogleDriveSyncModal';
+import {
+  getAutoSyncEnabled,
+  getStoredAccessToken,
+  pushToGoogleDrive,
+  type DriveSyncResult,
+} from './services/googleDriveSync';
+import { getLocalDataUpdatedAt } from './db/kinoraDb';
 
 const EMPTY_MEMBERS: FamilyMember[] = [];
 const EMPTY_RELATIONSHIPS: Relationship[] = [];
@@ -59,6 +67,14 @@ function KinoraApp() {
   const [isMoving, setIsMoving] = useState(false);
   const [layoutVersion, setLayoutVersion] = useState(0);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isDriveSyncOpen, setIsDriveSyncOpen] = useState(false);
+  const [isDriveConnected, setIsDriveConnected] = useState<boolean>(() =>
+    Boolean(getStoredAccessToken())
+  );
+  const [isDriveSyncing, setIsDriveSyncing] = useState(false);
+  const [autoSyncEnabled, setAutoSyncEnabledState] = useState<boolean>(() =>
+    getAutoSyncEnabled()
+  );
   const [isDraggingBackup, setIsDraggingBackup] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<{
@@ -84,6 +100,40 @@ function KinoraApp() {
   useEffect(() => {
     initializeDatabase().catch((err) => console.error('Database init error:', err));
   }, []);
+
+  // Debounced auto-sync to Google Drive when signed in and enabled
+  useEffect(() => {
+    if (!autoSyncEnabled || !isDriveConnected || isDriveSyncOpen) return;
+    const token = getStoredAccessToken();
+    if (!token) return;
+
+    const lastSyncedLocal = Number(
+      localStorage.getItem('kinora_gdrive_last_synced_local_at') || '0'
+    );
+    if (getLocalDataUpdatedAt() <= lastSyncedLocal) return;
+
+    const timer = setTimeout(() => {
+      setIsDriveSyncing(true);
+      pushToGoogleDrive(token, { forceOverwrite: false })
+        .then((res) => {
+          if (res.status === 'conflict') {
+            showToast('info', 'Drive has newer changes—open Drive Sync to resolve.');
+          }
+        })
+        .catch((err: unknown) => {
+          const msg = err instanceof Error ? err.message : 'Auto-sync failed.';
+          showToast('error', msg);
+          if (!getStoredAccessToken()) {
+            setIsDriveConnected(false);
+          }
+        })
+        .finally(() => {
+          setIsDriveSyncing(false);
+        });
+    }, 2000);
+
+    return () => clearTimeout(timer);
+  }, [members, relationships, memories, autoSyncEnabled, isDriveConnected, isDriveSyncOpen, showToast]);
 
   // 4. Compute Tree Layout (Nodes and Edges)
   const { nodes, edges } = useMemo(() => {
@@ -391,6 +441,15 @@ function KinoraApp() {
     });
   };
 
+  const handleDriveSyncComplete = (result: DriveSyncResult) => {
+    if (result.status === 'pulled') {
+      setSelectedMemberId(null);
+      setActiveLightboxMemoryId(null);
+      setTimeout(() => fitView({ duration: 600 }), 200);
+    }
+    showToast(result.status === 'up-to-date' ? 'info' : 'success', result.message);
+  };
+
   // Lightbox Navigation
   const handleLightboxNavigate = (direction: 'prev' | 'next') => {
     if (!activeLightboxMemory) return;
@@ -447,6 +506,8 @@ function KinoraApp() {
         members={members}
         memoryCount={memories.length}
         isMoving={isMoving}
+        isDriveConnected={isDriveConnected}
+        isDriveSyncing={isDriveSyncing}
         onFitView={() => fitView({ duration: 400 })}
         onAutoLayout={handleAutoLayout}
         onAddMember={() => {
@@ -454,6 +515,7 @@ function KinoraApp() {
           setIsMemberFormOpen(true);
         }}
         onOpenMemoriesFeed={() => setIsMemoriesFeedOpen(true)}
+        onOpenDriveSync={() => setIsDriveSyncOpen(true)}
         onSelectMember={handleSelectMember}
         onExport={handleExport}
         onImport={() => setIsImportModalOpen(true)}
@@ -589,6 +651,16 @@ function KinoraApp() {
         isOpen={isImportModalOpen}
         onClose={() => setIsImportModalOpen(false)}
         onImportFile={handleImportFile}
+      />
+
+      {/* Google Drive Cloud Sync Modal */}
+      <GoogleDriveSyncModal
+        isOpen={isDriveSyncOpen}
+        onClose={() => setIsDriveSyncOpen(false)}
+        onSyncComplete={handleDriveSyncComplete}
+        onConnectionChange={setIsDriveConnected}
+        autoSyncEnabled={autoSyncEnabled}
+        onToggleAutoSync={setAutoSyncEnabledState}
       />
 
       {/* In-App Confirmation Dialog */}

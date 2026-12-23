@@ -263,7 +263,8 @@ flowchart LR
 
 - **No Remote Servers:** All names, life dates, stories, and photographs are stored in browser-managed IndexedDB on your hardware.
 - **Zero Tracking:** No analytics, trackers, or cookies are loaded.
-- **Backup & Restore:** Under the bottom dock's **"More"** menu, choose **"Export Backup (JSON)"** to download your complete family tree into a portable `.json` file. You can restore this archive on any computer at any time.
+- **Backup & Restore:** Under the bottom dock's **"More"** menu, choose **"Export Backup (JSON)"** to download your complete family tree into a portable `.json` file, or drag-and-drop any `.json` backup directly onto the canvas to restore.
+- **Optional Google Drive Sync (Phone & Laptop):** Connect your own Google Drive (`drive.file` scope) via **Drive Sync** to keep `Kinora/kinora-data.json` and compressed photos in `Kinora/media/` synced across devices on static Vercel hosting. Set `VITE_GOOGLE_CLIENT_ID` in `.env.local` (local) or Vercel Environment Variables (production).
 
 ---
 

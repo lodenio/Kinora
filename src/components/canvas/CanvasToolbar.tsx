@@ -12,6 +12,8 @@ import {
   Users,
   X,
   MoreHorizontal,
+  Cloud,
+  RefreshCw,
 } from 'lucide-react';
 import type { FamilyMember } from '../../types/member';
 
@@ -19,10 +21,13 @@ interface CanvasToolbarProps {
   members: FamilyMember[];
   memoryCount: number;
   isMoving: boolean;
+  isDriveConnected: boolean;
+  isDriveSyncing: boolean;
   onFitView: () => void;
   onAutoLayout: () => void;
   onAddMember: () => void;
   onOpenMemoriesFeed: () => void;
+  onOpenDriveSync: () => void;
   onSelectMember: (member: FamilyMember) => void;
   onExport: () => void;
   onImport: () => void;
@@ -33,10 +38,13 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   members,
   memoryCount,
   isMoving,
+  isDriveConnected,
+  isDriveSyncing,
   onFitView,
   onAutoLayout,
   onAddMember,
   onOpenMemoriesFeed,
+  onOpenDriveSync,
   onSelectMember,
   onExport,
   onImport,
@@ -118,8 +126,33 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
           </div>
         </div>
 
-        {/* View & Auto-Align Dropdown Button */}
-        <div ref={viewMenuRef} className="relative pointer-events-auto">
+        {/* Right Header Controls: Drive Sync & View/Align */}
+        <div className="flex items-center gap-2 pointer-events-auto">
+          <button
+            onClick={onOpenDriveSync}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-2xl backdrop-blur-md border text-xs font-semibold shadow-xs active:scale-95 transition-all font-['Raleway'] ${
+              isDriveConnected
+                ? 'bg-emerald-50/90 border-emerald-200 text-emerald-800 hover:bg-emerald-50'
+                : 'bg-white/85 border-[oklch(89%_0.015_80)] text-[oklch(25%_0.03_55)] hover:bg-white'
+            }`}
+            title="Sync family tree & photos with Google Drive"
+          >
+            {isDriveSyncing ? (
+              <RefreshCw className="w-3.5 h-3.5 text-[oklch(68%_0.18_68)] animate-spin" />
+            ) : (
+              <Cloud
+                className={`w-3.5 h-3.5 ${
+                  isDriveConnected ? 'text-emerald-600' : 'text-[oklch(60%_0.04_68)]'
+                }`}
+              />
+            )}
+            <span className="hidden sm:inline">
+              {isDriveSyncing ? 'Syncing' : isDriveConnected ? 'Synced' : 'Drive Sync'}
+            </span>
+          </button>
+
+          {/* View & Auto-Align Dropdown Button */}
+          <div ref={viewMenuRef} className="relative">
           <button
             onClick={() => {
               setIsViewMenuOpen(!isViewMenuOpen);
@@ -160,6 +193,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
               </button>
             </div>
           )}
+          </div>
         </div>
       </header>
 
@@ -260,6 +294,21 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
                 <div className="px-2.5 py-1 text-[10px] font-bold text-[oklch(55%_0.02_60)] uppercase tracking-wider">
                   Backup & Options
                 </div>
+                <button
+                  onClick={() => {
+                    setIsMoreMenuOpen(false);
+                    onOpenDriveSync();
+                  }}
+                  className="w-full text-left px-3 py-2.5 rounded-xl text-xs sm:text-sm flex items-center justify-between hover:bg-[oklch(96%_0.01_80)] transition-colors text-[oklch(25%_0.03_55)] font-medium active:scale-95"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Cloud className="w-4 h-4 text-emerald-600" />
+                    <span>Google Drive Sync</span>
+                  </span>
+                  {isDriveConnected && (
+                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  )}
+                </button>
                 <button
                   onClick={() => {
                     onExport();
